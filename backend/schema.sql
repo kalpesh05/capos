@@ -34,6 +34,11 @@ CREATE TABLE IF NOT EXISTS businesses (
   brand_color VARCHAR(16) NULL,
   excel_column_mapping JSON NULL,
   tally_ledger_mapping JSON NULL,
+  gsp_vault_encrypted TEXT NULL,
+  gsp_provider VARCHAR(40) DEFAULT 'sandbox',
+  gstr1_last_filed VARCHAR(60) NULL,
+  gstr3b_last_filed VARCHAR(60) NULL,
+  last_gsp_sync_at TIMESTAMP NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (ca_id) REFERENCES accountants(id) ON DELETE SET NULL
 );
@@ -251,6 +256,9 @@ CREATE TABLE IF NOT EXISTS gstr2b_invoices (
   itc_availability VARCHAR(10) DEFAULT 'Y',
   match_status ENUM('matched', 'in_books_missing_in_2b', 'in_2b_missing_in_books', 'mismatch_value') DEFAULT 'in_2b_missing_in_books',
   matched_invoice_id INT NULL,
+  ims_action ENUM('PENDING', 'ACCEPTED', 'REJECTED') DEFAULT 'PENDING',
+  ims_action_at TIMESTAMP NULL,
+  ims_action_by VARCHAR(100) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (upload_id) REFERENCES gstr2b_uploads(id) ON DELETE CASCADE,
   INDEX idx_supplier_inv (supplier_gstin, invoice_number)

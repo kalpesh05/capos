@@ -41,6 +41,7 @@ const createComplianceRouter = require('./routes/compliance');
 const createPortalUploadRouter = require('./routes/portalUpload');
 const createPracticeBillingRouter = require('./routes/practiceBilling');
 const createExcelMapperRouter = require('./routes/excelMapper');
+const createGspImsRouter = require('./routes/gspIms');
 const inventoryBrain = null;
 const {
   evaluateSection175Eligibility,
@@ -785,6 +786,14 @@ async function initializeDatabase() {
       "ALTER TABLE businesses ADD COLUMN brand_color VARCHAR(16) NULL;",
       "ALTER TABLE businesses ADD COLUMN excel_column_mapping JSON NULL;",
       "ALTER TABLE businesses ADD COLUMN tally_ledger_mapping JSON NULL;",
+      "ALTER TABLE businesses ADD COLUMN gsp_vault_encrypted TEXT NULL;",
+      "ALTER TABLE businesses ADD COLUMN gsp_provider VARCHAR(40) DEFAULT 'sandbox';",
+      "ALTER TABLE businesses ADD COLUMN gstr1_last_filed VARCHAR(60) NULL;",
+      "ALTER TABLE businesses ADD COLUMN gstr3b_last_filed VARCHAR(60) NULL;",
+      "ALTER TABLE businesses ADD COLUMN last_gsp_sync_at TIMESTAMP NULL;",
+      "ALTER TABLE gstr2b_invoices ADD COLUMN ims_action ENUM('PENDING','ACCEPTED','REJECTED') DEFAULT 'PENDING';",
+      "ALTER TABLE gstr2b_invoices ADD COLUMN ims_action_at TIMESTAMP NULL;",
+      "ALTER TABLE gstr2b_invoices ADD COLUMN ims_action_by VARCHAR(100) NULL;",
       "ALTER TABLE invoices ADD COLUMN maker_checker_status ENUM('ARTICLE_DRAFT','SENIOR_REVIEWED','PARTNER_APPROVED_LOCKED','REJECTED_RETURNED') DEFAULT 'ARTICLE_DRAFT';",
       "ALTER TABLE invoices ADD COLUMN maker_checker_updated_by VARCHAR(100) NULL;",
       "ALTER TABLE invoices ADD COLUMN maker_checker_updated_at TIMESTAMP NULL;",
@@ -6939,6 +6948,16 @@ app.use('/api/tally', createTallyRouter({
 
 // Messy Excel (.xlsx / .csv) Auto-Mapper Router
 app.use('/api/excel-mapper', createExcelMapperRouter({
+  getDbPool: () => dbPool,
+  getIsDbMockMode: () => isDbMockMode,
+  mockDb,
+  authenticateToken,
+  canAccessBusiness,
+  logCaAuditAction
+}));
+
+// Phase 3: GSP Automation & IMS Action Queue Router
+app.use('/api/gsp', createGspImsRouter({
   getDbPool: () => dbPool,
   getIsDbMockMode: () => isDbMockMode,
   mockDb,

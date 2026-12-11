@@ -1,0 +1,491 @@
+import React, { useState, useEffect, useMemo } from 'react';
+
+export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }) {
+  const [filingPeriod, setFilingPeriod] = useState('072026');
+  const [imsData, setImsData] = useState(null);
+  const [vault, setVault] = useState(null);
+  const [showVaultForm, setShowVaultForm] = useState(false);
+  const [vaultForm, setVaultForm] = useState({ gsp_provider: 'sandbox', gst_username: '', gst_password: '' });
+  const [filterBucket, setFilterBucket] = useState('ALL');
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [focusedIdx, setFocusedIdx] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [pollingAll, setPollingAll] = useState(false);
+  const [pollJob, setPollJob] = useState(null);
+  const [noticeAlerts, setNoticeAlerts] = useState([]);
+
+  const loadAll = async () => {
+    if (!selectedBusiness?.id) return;
+    setLoading(true);
+    try {
+      const [imsRes, vaultRes, alertRes] = await Promise.all([
+        authFetch(`/gsp/ims/${selectedBusiness.id}?fp=${encodeURIComponent(filingPeriod)}`),
+        authFetch(`/gsp/vault/${selectedBusiness.id}`),
+        authFetch('/gsp/notices/alerts')
+      ]);
+      if (imsRes.ok) setImsData(await imsRes.json());
+      if (vaultRes.ok) {
+        const v = await vaultRes.json();
+        setVault(v.vault || null);
+      }
+      if (alertRes.ok) {
+        const a = await alertRes.json();
+        setNoticeAlerts(a.alerts || []);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    loadAll();
+  }, [selectedBusiness?.id, filingPeriod]);
+
+  const filteredItems = useMemo(() => {
+    const items = imsData?.items || [];
+    if (filterBucket === 'ALL') return items;
+    return items.filter((i) => i.recon_status === filterBucket);
+  }, [imsData, filterBucket]);
+
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllMatched = () => {
+    const matchedIds = (imsData?.items || [])
+      .filter((i) => i.recon_status === 'MATCHED')
+      .map((i) => i.id);
+    setSelectedIds(new Set(matchedIds));
+    showToast?.(`Selected ${matchedIds.length} matched IMS record(s)`, 'info');
+  };
+
+  const runImsBulkAction = async (action, overrideIds = null) => {
+    const ids = overrideIds || Array.from(selectedIds);
+    if (!selectedBusiness?.id || ids.length === 0) {
+      showToast?.('Select at least one IMS record (Space/X or M to Select All Matched)', 'error');
+      return;
+    }
+    try {
+      const res = await authFetch('/gsp/ims/bulk-action', {
+        method: 'POST',
+        body: JSON.stringify({
+          business_id: selectedBusiness.id,
+          record_ids: ids,
+          action
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast?.(data.error || 'IMS action failed', 'error');
+        return;
+      }
+      showToast?.(`Marked ${data.updated_count} IMS record(s) as ${action}`, 'success');
+      setSelectedIds(new Set());
+      await loadAll();
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!filteredItems || filteredItems.length === 0) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusedIdx((idx) => Math.min(filteredItems.length - 1, idx + 1));
+      } else if (key === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusedIdx((idx) => Math.max(0, idx - 1));
+      } else if (key === 'x' || e.key === ' ') {
+        e.preventDefault();
+        const item = filteredItems[focusedIdx];
+        if (item?.id) toggleSelect(item.id);
+      } else if (key === 'm') {
+        e.preventDefault();
+        selectAllMatched();
+      } else if (key === 'a') {
+        e.preventDefault();
+        runImsBulkAction('ACCEPTED');
+      } else if (key === 'r') {
+        e.preventDefault();
+        runImsBulkAction('REJECTED');
+      } else if (key === 'p') {
+        e.preventDefault();
+        runImsBulkAction('PENDING');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [filteredItems, focusedIdx, selectedIds, selectedBusiness?.id]);
+
+  const handleSaveVault = async (e) => {
+    e.preventDefault();
+    if (!selectedBusiness?.id) return;
+    try {
+      const res = await authFetch(`/gsp/vault/${selectedBusiness.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(vaultForm)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast?.(data.error || 'Failed to save GSP credentials', 'error');
+        return;
+      }
+      setVault(data.vault);
+      setShowVaultForm(false);
+      setVaultForm((p) => ({ ...p, gst_password: '' }));
+      showToast?.('Saved AES-256 encrypted GSP credentials', 'success');
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    }
+  };
+
+  const handleSyncClient = async () => {
+    if (!selectedBusiness?.id) return;
+    try {
+      const res = await authFetch(`/gsp/poll-client/${selectedBusiness.id}`, {
+        method: 'POST',
+        body: JSON.stringify({ filing_period: filingPeriod })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast?.(
+          `Synced ${selectedBusiness.name}: ${data.new_2b_invoices} new 2B/IMS, ${data.new_notices} new notices`,
+          'success'
+        );
+        await loadAll();
+      }
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    }
+  };
+
+  const handleOvernightPollAll = async () => {
+    setPollingAll(true);
+    try {
+      const res = await authFetch('/gsp/poll-all', {
+        method: 'POST',
+        body: JSON.stringify({ filing_period: filingPeriod })
+      });
+      const data = await res.json();
+      if (data.success && data.job_id) {
+        showToast?.(`Overnight GSP poll queued for ${data.clients_queued} clients`, 'info');
+        setTimeout(async () => {
+          const st = await authFetch(`/gsp/poll-status/${data.job_id}`);
+          if (st.ok) {
+            const j = await st.json();
+            setPollJob(j.job);
+            await loadAll();
+          }
+          setPollingAll(false);
+        }, 400);
+      } else {
+        setPollingAll(false);
+      }
+    } catch (err) {
+      setPollingAll(false);
+      showToast?.(err.message, 'error');
+    }
+  };
+
+  if (!selectedBusiness) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 text-xs text-slate-500">
+        Select an active client to open GSTR-2B / IMS Reconciliation &amp; GSP Automation.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* GSP Status, Filing Timestamps & Overnight Poll Strip */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              Fuzzy 2B / IMS Reconciler &amp; GSP Automation — {selectedBusiness.name}
+            </h2>
+            <p className="text-xs text-slate-500">
+              GSP Provider: <strong className="uppercase">{vault?.gsp_provider || 'sandbox'}</strong> ·
+              Vault: {vault?.has_credentials ? `Encrypted (${vault.gst_username})` : 'Simulated Sandbox Mode'} ·
+              GSTR-1: <span className="font-mono text-teal-700">{vault?.gstr1_last_filed || 'Not polled yet'}</span> ·
+              GSTR-3B: <span className="font-mono text-teal-700">{vault?.gstr3b_last_filed || 'Not polled yet'}</span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={filingPeriod}
+              onChange={(e) => setFilingPeriod(e.target.value)}
+              className="w-24 rounded-lg border-slate-300 text-xs font-mono"
+              placeholder="MMYYYY"
+            />
+            <button
+              type="button"
+              onClick={() => setShowVaultForm((v) => !v)}
+              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              {showVaultForm ? 'Close Vault' : 'AES-256 GSP Vault'}
+            </button>
+            <button
+              type="button"
+              onClick={handleSyncClient}
+              className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold"
+            >
+              Sync Client via GSP
+            </button>
+            <button
+              type="button"
+              disabled={pollingAll}
+              onClick={handleOvernightPollAll}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
+            >
+              {pollingAll ? 'Polling All...' : 'Run Overnight Poll (All Clients)'}
+            </button>
+          </div>
+        </div>
+
+        {pollJob?.result && (
+          <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs text-teal-900">
+            Overnight Poll Completed: <strong>{pollJob.result.clients_polled}</strong> clients polled ·{' '}
+            <strong>{pollJob.result.new_2b_invoices}</strong> new 2B/IMS records ·{' '}
+            <strong>{pollJob.result.new_notices}</strong> new Additional Notices detected.
+          </div>
+        )}
+
+        {showVaultForm && (
+          <form onSubmit={handleSaveVault} className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+            <select
+              value={vaultForm.gsp_provider}
+              onChange={(e) => setVaultForm((p) => ({ ...p, gsp_provider: e.target.value }))}
+              className="rounded-lg border-slate-300 text-xs"
+            >
+              <option value="sandbox">Sandbox.co.in GSP</option>
+              <option value="mastersindia">MastersIndia GSP</option>
+            </select>
+            <input
+              type="text"
+              placeholder="GST Portal Username"
+              value={vaultForm.gst_username}
+              onChange={(e) => setVaultForm((p) => ({ ...p, gst_username: e.target.value }))}
+              className="rounded-lg border-slate-300 text-xs"
+              required
+            />
+            <input
+              type="password"
+              placeholder="GST Portal Password / Secret"
+              value={vaultForm.gst_password}
+              onChange={(e) => setVaultForm((p) => ({ ...p, gst_password: e.target.value }))}
+              className="rounded-lg border-slate-300 text-xs"
+            />
+            <button type="submit" className="rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold px-4 py-2">
+              Encrypt &amp; Save (AES-256)
+            </button>
+          </form>
+        )}
+
+        {/* Summary KPI Strip */}
+        {imsData?.summary && (
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <div className="text-emerald-700 font-semibold">Matched</div>
+              <div className="text-xl font-bold">{imsData.summary.matched_count}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <div className="text-amber-800 font-semibold">Missing in 2B</div>
+              <div className="text-xl font-bold">{imsData.summary.missing_in_2b_count}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+              <div className="text-blue-800 font-semibold">Missing in Books</div>
+              <div className="text-xl font-bold">{imsData.summary.missing_in_books_count}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
+              <div className="text-rose-800 font-semibold">Amount Mismatch</div>
+              <div className="text-xl font-bold">{imsData.summary.mismatch_count}</div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-100 border border-slate-200">
+              <div className="text-slate-700 font-semibold">IMS Accepted / Pending</div>
+              <div className="text-xl font-bold">
+                {imsData.ims_counts?.accepted || 0} / {imsData.ims_counts?.pending || 0}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 30-Day Notice Deadline Alerts */}
+      {noticeAlerts.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-2 text-xs">
+          <div className="font-bold text-amber-900">
+            GST Additional Notices — 30-Day Deadline Countdown ({noticeAlerts.length} open)
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {noticeAlerts.slice(0, 4).map((n) => (
+              <div key={n.id} className="bg-white rounded-xl border border-amber-200 p-2.5 flex items-center justify-between">
+                <div>
+                  <div className="font-bold text-slate-900">{n.business_name} · {n.form_type}</div>
+                  <div className="text-[11px] text-slate-500 font-mono">#{n.notice_number} · Due {n.due_date}</div>
+                </div>
+                <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                  n.alert_level === 'OVERDUE' || n.alert_level === 'CRITICAL_7D'
+                    ? 'bg-rose-100 text-rose-800'
+                    : 'bg-amber-100 text-amber-900'
+                }`}>
+                  {n.days_remaining !== null ? `${n.days_remaining}d left` : n.alert_level}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* IMS Action Queue Table with Keyboard Shortcuts */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-4 py-2.5 bg-slate-900 text-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-3">
+            <span className="font-bold text-teal-400">{selectedIds.size} selected</span>
+            <span className="text-[11px] text-slate-400">
+              Keys: <kbd className="px-1.5 py-0.5 rounded bg-slate-800">J/K</kbd> Move ·{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-slate-800">Space/X</kbd> Select ·{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-slate-800">M</kbd> All Matched ·{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-slate-800">A</kbd> Accept ·{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-slate-800">R</kbd> Reject ·{' '}
+              <kbd className="px-1.5 py-0.5 rounded bg-slate-800">P</kbd> Pending
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const matchedIds = (imsData?.items || []).filter((i) => i.recon_status === 'MATCHED').map((i) => i.id);
+                runImsBulkAction('ACCEPTED', matchedIds);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+            >
+              Accept All Matched ({imsData?.summary?.matched_count || 0})
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={() => runImsBulkAction('ACCEPTED')}
+              className="px-2.5 py-1 rounded-lg bg-teal-600 text-white font-semibold disabled:opacity-40"
+            >
+              Accept (A)
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={() => runImsBulkAction('REJECTED')}
+              className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold disabled:opacity-40"
+            >
+              Reject (R)
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.size === 0}
+              onClick={() => runImsBulkAction('PENDING')}
+              className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-40"
+            >
+              Keep Pending (P)
+            </button>
+          </div>
+        </div>
+
+        <div className="px-4 py-2 border-b border-slate-100 flex items-center gap-2 text-xs">
+          {['ALL', 'MATCHED', 'AMOUNT_MISMATCH', 'MISSING_IN_BOOKS'].map((b) => (
+            <button
+              key={b}
+              type="button"
+              onClick={() => setFilterBucket(b)}
+              className={`px-2.5 py-1 rounded-lg font-semibold ${
+                filterBucket === b ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {b.replace(/_/g, ' ')}
+            </button>
+          ))}
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-slate-50 text-slate-500 uppercase">
+              <tr>
+                <th className="px-3 py-2.5 w-10 text-center"></th>
+                <th className="px-3 py-2.5">Invoice # &amp; Date</th>
+                <th className="px-3 py-2.5">Supplier &amp; GSTIN</th>
+                <th className="px-3 py-2.5 text-right">Total Value</th>
+                <th className="px-3 py-2.5 text-center">2B Match</th>
+                <th className="px-3 py-2.5 text-center">IMS Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">Loading IMS Queue...</td></tr>
+              ) : filteredItems.length === 0 ? (
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400">No GSTR-2B / IMS records for this period. Click "Sync Client via GSP".</td></tr>
+              ) : (
+                filteredItems.map((item, idx) => (
+                  <tr
+                    key={item.id || idx}
+                    onClick={() => setFocusedIdx(idx)}
+                    className={`hover:bg-slate-50 ${selectedIds.has(item.id) ? 'bg-teal-50/40' : ''} ${idx === focusedIdx ? 'ring-2 ring-inset ring-teal-500/60' : ''}`}
+                  >
+                    <td className="px-3 py-2.5 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(item.id)}
+                        onChange={() => toggleSelect(item.id)}
+                        className="rounded border-slate-300 text-teal-600"
+                      />
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-mono font-bold text-slate-900">{item.invoice_number}</div>
+                      <div className="text-[11px] text-slate-500">{item.invoice_date}</div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-semibold text-slate-800">{item.vendor_name || item.supplier_name || 'Vendor'}</div>
+                      <div className="text-[11px] font-mono text-slate-500">{item.vendor_gstin || item.supplier_gstin}</div>
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono font-bold">
+                      ₹{Number(item.total_amount || item.invoice_value || 0).toLocaleString('en-IN')}
+                    </td>
+                    <td className="px-3 py-2.5 text-center">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        item.recon_status === 'MATCHED' ? 'bg-emerald-100 text-emerald-800' :
+                        item.recon_status === 'AMOUNT_MISMATCH' ? 'bg-rose-100 text-rose-800' :
+                        'bg-blue-100 text-blue-800'
+                      }`}>
+                        {item.recon_status}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-center">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        item.ims_action === 'ACCEPTED' ? 'bg-teal-100 text-teal-900' :
+                        item.ims_action === 'REJECTED' ? 'bg-rose-100 text-rose-800' :
+                        'bg-amber-100 text-amber-800'
+                      }`}>
+                        {item.ims_action || 'PENDING'}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

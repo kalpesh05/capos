@@ -1631,6 +1631,99 @@ it('should enforce role restriction on /api/invoices/maker-checker/transition', 
   assert.strictEqual(testInv.maker_checker_status, 'PARTNER_APPROVED_LOCKED');
 });
 
+console.log('\n📦 Section 24: Phase 3 — GSP Credential Vault, Overnight Polling, IMS Queue & Notice Alerts');
+
+it('should encrypt/decrypt GSP credentials with AES-256-GCM and mask secrets on GET', () => {
+  const { encryptVaultPayload, decryptVaultPayload, computeNoticeUrgency } = require('./services/gspService');
+  const cipher = encryptVaultPayload({ gst_username: 'shah_ca_99', gst_password: 'SuperSecretPassword!' });
+  assert.ok(cipher.split(':').length === 3, 'Should format as iv:tag:ciphertext');
+  assert.ok(!cipher.includes('SuperSecretPassword'), 'Ciphertext must not expose raw password');
+  const plain = decryptVaultPayload(cipher);
+  assert.strictEqual(plain.gst_username, 'shah_ca_99');
+  assert.strictEqual(plain.gst_password, 'SuperSecretPassword!');
+
+  const dueSoon = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+  const urgency = computeNoticeUrgency(dueSoon);
+  assert.strictEqual(urgency.alert_level, 'CRITICAL_7D');
+});
+
+it('should sync 2B/IMS + Additional Notices via GSP, run IMS bulk actions, and surface 30-day alerts', async () => {
+  const createGspImsRouter = require('./routes/gspIms');
+  const localMockDb = {
+    businesses: [
+      { id: 701, name: 'Patel Pharma Pvt Ltd', gstin: '24AAACP1234A1Z5', ca_id: 2 }
+    ],
+    invoices: [
+      { id: 9001, business_id: 701, vendor_gstin: '24AAACA1234A1Z5', invoice_number: 'INV-2026-101', invoice_date: '2026-07-12', taxable_amount: 50000, cgst_amount: 4500, sgst_amount: 4500, igst_amount: 0, total_amount: 59000, extraction_status: 'confirmed' }
+    ],
+    gstr2b_records: [],
+    gst_notices: [],
+    audit_logs: []
+  };
+
+  const mockAuth = (req, _res, next) => {
+    req.user = { id: 2, name: 'CA Rajesh Shah', role: 'partner_ca' };
+    req.role = 'partner_ca';
+    req.ca = { id: 2 };
+    next();
+  };
+
+  const gspRouter = createGspImsRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true,
+    logCaAuditAction: async () => {}
+  });
+
+  const dispatchGsp = async (method, path, { body = {}, query = {} } = {}) => {
+    let statusCode = 200;
+    let payload = null;
+    const req = { method: method.toUpperCase(), url: path, path, headers: {}, body, query, params: {} };
+    await new Promise((resolve, reject) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        json(data) { payload = data; resolve(); return this; }
+      };
+      gspRouter.handle(req, res, (err) => (err ? reject(err) : resolve()));
+    });
+    return { status: statusCode, body: payload };
+  };
+
+  // 1. Save encrypted vault
+  const vaultRes = await dispatchGsp('put', '/vault/701', {
+    body: { gsp_provider: 'sandbox', gst_username: 'patel_gst', gst_password: 'Secret123' }
+  });
+  assert.strictEqual(vaultRes.status, 200);
+  assert.strictEqual(vaultRes.body.vault.has_credentials, true);
+  assert.strictEqual(vaultRes.body.vault.gst_username, 'pat***');
+
+  // 2. Poll single client (pulls 2B/IMS, Additional Notices, and GSTR-1/3B status)
+  const pollRes = await dispatchGsp('post', '/poll-client/701', { body: { filing_period: '072026' } });
+  assert.strictEqual(pollRes.status, 200);
+  assert.strictEqual(pollRes.body.new_2b_invoices, 2);
+  assert.strictEqual(pollRes.body.new_notices, 1);
+
+  // 3. Get IMS queue and bulk-accept matched record
+  const imsRes = await dispatchGsp('get', '/ims/701', { query: { fp: '072026' } });
+  assert.strictEqual(imsRes.status, 200);
+  assert.strictEqual(imsRes.body.summary.matched_count, 1);
+  const matchedItem = imsRes.body.items.find(i => i.recon_status === 'MATCHED');
+  assert.ok(matchedItem);
+
+  const bulkRes = await dispatchGsp('post', '/ims/bulk-action', {
+    body: { business_id: 701, record_ids: [matchedItem.id], action: 'ACCEPTED' }
+  });
+  assert.strictEqual(bulkRes.status, 200);
+  assert.strictEqual(bulkRes.body.updated_count, 1);
+
+  // 4. Verify 30-day Notice Deadline Alerts
+  const alertRes = await dispatchGsp('get', '/notices/alerts');
+  assert.strictEqual(alertRes.status, 200);
+  assert.strictEqual(alertRes.body.urgent_30d_count, 1);
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);

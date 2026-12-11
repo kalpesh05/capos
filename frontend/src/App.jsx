@@ -7,6 +7,7 @@ const BankStatementView = lazy(() => import('./BankStatementView'));
 const MasterBillRegisterView = lazy(() => import('./MasterBillRegisterView'));
 const ExcelAutoMapperView = lazy(() => import('./ExcelAutoMapperView'));
 const TallySyncAndMappingView = lazy(() => import('./TallySyncAndMappingView'));
+const Gstr2bImsView = lazy(() => import('./Gstr2bImsView'));
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -346,37 +347,13 @@ export default function App() {
           )}
 
           {activeView === 'gstr2b-recon' && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-lg font-bold">Fuzzy 2B / IMS Reconciler — {selectedBusiness?.name}</h2>
-                  <p className="text-xs text-slate-500">Matches GSTIN + normalized invoice # + ±7d window + ±₹2 tolerance</p>
-                </div>
-                <button type="button" onClick={() => selectedBusiness && loadRecon(selectedBusiness.id)} className="px-3 py-1.5 rounded-lg bg-teal-700 text-white text-xs font-semibold">
-                  Refresh Match
-                </button>
-              </div>
-              {reconData?.summary && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                    <div className="text-emerald-700 font-semibold">Matched</div>
-                    <div className="text-xl font-bold">{reconData.summary.matched_count}</div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
-                    <div className="text-amber-800 font-semibold">Missing in 2B</div>
-                    <div className="text-xl font-bold">{reconData.summary.missing_in_2b_count}</div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
-                    <div className="text-blue-800 font-semibold">Missing in Books</div>
-                    <div className="text-xl font-bold">{reconData.summary.missing_in_books_count}</div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
-                    <div className="text-rose-800 font-semibold">Amount Mismatch</div>
-                    <div className="text-xl font-bold">{reconData.summary.mismatch_count}</div>
-                  </div>
-                </div>
-              )}
-            </div>
+            <Suspense fallback={<div className="text-xs text-slate-400">Loading GSTR-2B / IMS &amp; GSP Automation...</div>}>
+              <Gstr2bImsView
+                selectedBusiness={selectedBusiness}
+                authFetch={authFetch}
+                showToast={showToast}
+              />
+            </Suspense>
           )}
 
           {activeView === 'tally-sync' && (
