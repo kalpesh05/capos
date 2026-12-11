@@ -1357,6 +1357,280 @@ it('should enforce JWT or magic-token auth on master-register, audit-logs, and c
   assert.ok(cGoodJwt.status !== 401 && cGoodJwt.status !== 403, `Valid JWT should pass auth, got ${cGoodJwt.status}`);
 });
 
+console.log('\n📦 Section 23: Phase 2 — Messy Excel Auto-Mapper, Per-Client Tally Mapping & Maker-Checker Gate');
+
+it('should parse messy CSV and XLSX buffers, detect banner-skipped headers, and normalize Indian formats', () => {
+  const zlib = require('zlib');
+  const {
+    parseTabularInput,
+    detectHeaderRowIndex,
+    detectColumnMapping,
+    normalizeMappedRows
+  } = require('./services/excelAutoMapper');
+
+  // 1. Messy CSV with title banner + blank row + Grand Total footer
+  const messyCsv = [
+    'MEENA KIRANA STORE - PURCHASE REGISTER FY 2026-27',
+    'Exported from Busy Accounting',
+    '',
+    'Bill Dt,Ref #,Supplier Particulars,GSTIN/UIN,HSN,Basic Amt,Central Tax,State Tax,Integrated Tax,Bill Value',
+    '12/11/2026,INV-901,Apex Steel Pvt Ltd,24AAACA1234A1Z5,7214,"₹50,000",4500,4500,0,"₹59,000"',
+    '14-Nov-2026,INV-902,Taj Catering,24AABCT9988B1Z2,9963,20000,1800,1800,0,23600',
+    ',,Grand Total,,,,,70000,6300,6300,0,82600'
+  ].join('\n');
+
+  const grid = parseTabularInput({ csvText: messyCsv, fileName: 'messy.csv' });
+  const headerIdx = detectHeaderRowIndex(grid);
+  assert.strictEqual(headerIdx, 2, 'Should skip banner rows and detect actual header row');
+  const headers = grid[headerIdx];
+  const dataRows = grid.slice(headerIdx + 1);
+  const { mapping } = detectColumnMapping(headers, dataRows);
+  assert.strictEqual(mapping.invoice_date, 'Bill Dt');
+  assert.strictEqual(mapping.vendor_gstin, 'GSTIN/UIN');
+  assert.strictEqual(mapping.taxable_amount, 'Basic Amt');
+
+  const normalized = normalizeMappedRows(headers, dataRows, mapping, 'purchase');
+  assert.strictEqual(normalized.length, 2, 'Should exclude Grand Total footer row');
+  assert.strictEqual(normalized[0].invoice_date, '2026-11-12');
+  assert.strictEqual(normalized[0].taxable_amount, 50000);
+  assert.strictEqual(normalized[1].invoice_date, '2026-11-14');
+
+  // 2. Minimal real .xlsx ZIP archive built in memory
+  const buildMiniZip = (files) => {
+    const localParts = [];
+    const cdParts = [];
+    let offset = 0;
+    for (const [name, content] of Object.entries(files)) {
+      const nameBuf = Buffer.from(name, 'utf8');
+      const rawBuf = Buffer.from(content, 'utf8');
+      const compBuf = zlib.deflateRawSync(rawBuf);
+      const localHeader = Buffer.alloc(30 + nameBuf.length);
+      localHeader.writeUInt32LE(0x04034b50, 0);
+      localHeader.writeUInt16LE(20, 4);
+      localHeader.writeUInt16LE(8, 8);
+      localHeader.writeUInt32LE(compBuf.length, 18);
+      localHeader.writeUInt32LE(rawBuf.length, 22);
+      localHeader.writeUInt16LE(nameBuf.length, 26);
+      nameBuf.copy(localHeader, 30);
+      localParts.push(localHeader, compBuf);
+
+      const cdHeader = Buffer.alloc(46 + nameBuf.length);
+      cdHeader.writeUInt32LE(0x02014b50, 0);
+      cdHeader.writeUInt16LE(20, 4);
+      cdHeader.writeUInt16LE(20, 6);
+      cdHeader.writeUInt16LE(8, 10);
+      cdHeader.writeUInt32LE(compBuf.length, 20);
+      cdHeader.writeUInt32LE(rawBuf.length, 24);
+      cdHeader.writeUInt16LE(nameBuf.length, 28);
+      cdHeader.writeUInt32LE(offset, 42);
+      nameBuf.copy(cdHeader, 46);
+      cdParts.push(cdHeader);
+      offset += localHeader.length + compBuf.length;
+    }
+    const cdBuf = Buffer.concat(cdParts);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(Object.keys(files).length, 8);
+    eocd.writeUInt16LE(Object.keys(files).length, 10);
+    eocd.writeUInt32LE(cdBuf.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return Buffer.concat([...localParts, cdBuf, eocd]);
+  };
+
+  const xlsxBuf = buildMiniZip({
+    'xl/sharedStrings.xml': '<sst><si><t>Date</t></si><si><t>Party</t></si><si><t>Taxable</t></si><si><t>Metro Traders</t></si></sst>',
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row><row r="2"><c r="A2"><v>46338</v></c><c r="B2" t="s"><v>3</v></c><c r="C2"><v>15000</v></c></row></sheetData></worksheet>'
+  });
+  const xlsxGrid = parseTabularInput({ buffer: xlsxBuf, fileName: 'client_sheet.xlsx' });
+  assert.strictEqual(xlsxGrid.length, 2);
+  assert.strictEqual(xlsxGrid[1][1], 'Metro Traders');
+});
+
+it('should enforce Maker-Checker Gate, Per-Client Tally Ledger Mapping, and Excel Commit flow', async () => {
+  const createExcelMapperRouter = require('./routes/excelMapper');
+  const createTallyRouter = require('./routes/tally');
+  const { generateTallyXml } = require('./server');
+
+  const localMockDb = {
+    businesses: [
+      { id: 501, name: 'Shah Steels Pvt Ltd', gstin: '24SHAHP1234A1Z5', ca_id: 2 }
+    ],
+    invoices: [],
+    audit_logs: []
+  };
+
+  const mockAuth = (req, _res, next) => {
+    const roleHeader = req.headers['x-test-role'] || 'article_assistant';
+    req.user = { id: 3, name: roleHeader === 'partner_ca' ? 'CA Rajesh' : 'Karan Article', role: roleHeader };
+    req.role = roleHeader;
+    req.ca = { id: 2, name: 'CA Rajesh' };
+    next();
+  };
+
+  const excelRouter = createExcelMapperRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true,
+    logCaAuditAction: async () => {}
+  });
+  const tallyRouter = createTallyRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    checkTallyConnection: async () => ({ connected: false }),
+    generateTallyXml,
+    canAccessBusiness: async () => true,
+    logCaAuditAction: async () => {}
+  });
+
+  const dispatchRouter = async (router, method, path, { headers = {}, body = {}, params = {}, query = {} } = {}) => {
+    let statusCode = 200;
+    let payload = null;
+    let textPayload = null;
+    const req = { method: method.toUpperCase(), url: path, path, headers, body, params, query };
+    await new Promise((resolve, reject) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        setHeader() { return this; },
+        json(data) { payload = data; resolve(); return this; },
+        send(data) { textPayload = data; resolve(); return this; }
+      };
+      router.handle(req, res, (err) => (err ? reject(err) : resolve()));
+    });
+    return { status: statusCode, body: payload, text: textPayload };
+  };
+
+  // 1. Commit messy CSV via Excel Mapper -> staged as ARTICLE_DRAFT
+  const commitRes = await dispatchRouter(excelRouter, 'post', '/commit', {
+    headers: { 'x-test-role': 'article_assistant' },
+    body: {
+      business_id: 501,
+      file_name: 'nov_purchases.csv',
+      csv_text: 'Date,Inv No,Party,GSTIN,Taxable,CGST,SGST,Total\n12/11/2026,INV-101,Tata Steel Ltd,24AAACT1234A1Z5,10000,900,900,11800',
+      mapping: {
+        invoice_date: 'Date',
+        invoice_number: 'Inv No',
+        vendor_name: 'Party',
+        vendor_gstin: 'GSTIN',
+        taxable_amount: 'Taxable',
+        cgst_amount: 'CGST',
+        sgst_amount: 'SGST',
+        total_amount: 'Total'
+      },
+      save_mapping: true
+    }
+  });
+  assert.strictEqual(commitRes.status, 200);
+  assert.strictEqual(commitRes.body.imported_count, 1);
+  assert.strictEqual(commitRes.body.maker_checker_status, 'ARTICLE_DRAFT');
+  assert.strictEqual(localMockDb.businesses[0].excel_column_mapping.vendor_name, 'Party');
+
+  // 2. Save Per-Client Tally Ledger Mapping
+  const mapRes = await dispatchRouter(tallyRouter, 'put', '/ledger-mapping/501', {
+    headers: { 'x-test-role': 'partner_ca' },
+    body: {
+      mapping: {
+        tally_company_name: 'Shah Steels FY26-27',
+        purchase_ledger: 'Raw Material Steel Purchases',
+        cgst_ledger: 'CGST Input Credit @9%',
+        sgst_ledger: 'SGST Input Credit @9%',
+        vendor_ledger_overrides: { '24AAACT1234A1Z5': 'Steel Coil Purchase A/c' }
+      }
+    }
+  });
+  assert.strictEqual(mapRes.status, 200);
+
+  // 3. Maker-Checker Gate: Tally export MUST be blocked (403) while invoice is ARTICLE_DRAFT
+  const blockedExport = await dispatchRouter(tallyRouter, 'post', '/export-xml', {
+    headers: { 'x-test-role': 'partner_ca' },
+    body: { business_id: 501 }
+  });
+  assert.strictEqual(blockedExport.status, 403, 'Tally XML export must block ARTICLE_DRAFT vouchers');
+
+  // 4. Partner approves & locks the voucher, then Tally XML export succeeds with custom ledger mapping
+  localMockDb.invoices[0].maker_checker_status = 'PARTNER_APPROVED_LOCKED';
+  localMockDb.invoices[0].extraction_status = 'confirmed';
+
+  const okExport = await dispatchRouter(tallyRouter, 'post', '/export-xml', {
+    headers: { 'x-test-role': 'partner_ca' },
+    body: { business_id: 501 }
+  });
+  assert.strictEqual(okExport.status, 200);
+  assert.ok(okExport.text.includes('Steel Coil Purchase A/c'), 'Should apply per-client vendor ledger override');
+  assert.ok(okExport.text.includes('CGST Input Credit @9%'), 'Should apply per-client CGST ledger');
+});
+
+it('should enforce role restriction on /api/invoices/maker-checker/transition', async () => {
+  const { app, mockDb } = require('./server');
+  const jwt = require('jsonwebtoken');
+  const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
+
+  const articleJwt = jwt.sign({ id: 3, name: 'Karan Dave', email: 'karan@shah.com', role: 'article_assistant' }, JWT_SECRET);
+  const partnerJwt = jwt.sign({ id: 2, name: 'CA Rajesh Shah, FCA', email: 'rajesh@shah.com', role: 'partner_ca' }, JWT_SECRET);
+
+  const testInv = mockDb.invoices[0];
+  testInv.maker_checker_status = 'ARTICLE_DRAFT';
+  if (!mockDb.business_links) mockDb.business_links = [];
+  mockDb.business_links.push({ business_id: testInv.business_id, user_id: 3, status: 'active' });
+  mockDb.business_links.push({ business_id: testInv.business_id, user_id: 2, status: 'active' });
+
+  const invokeTransition = async (token, body) => {
+    const layer = app._router.stack.find(
+      l => l.route && l.route.path === '/api/invoices/maker-checker/transition' && l.route.methods.post
+    );
+    let statusCode = 200;
+    let payload = null;
+    const req = {
+      method: 'POST',
+      url: '/api/invoices/maker-checker/transition',
+      headers: { authorization: `Bearer ${token}` },
+      body,
+      query: {},
+      params: {}
+    };
+    await new Promise((resolve) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        json(data) { payload = data; resolve(); return this; }
+      };
+      let idx = 0;
+      const runNext = () => {
+        const stackLayer = layer.route.stack[idx++];
+        if (!stackLayer) return resolve();
+        Promise.resolve(stackLayer.handle(req, res, runNext)).catch(() => resolve());
+      };
+      runNext();
+    });
+    return { status: statusCode, body: payload };
+  };
+
+  // Article cannot grant PARTNER_APPROVED_LOCKED
+  const resArticleLock = await invokeTransition(articleJwt, {
+    invoice_ids: [testInv.id],
+    target_status: 'PARTNER_APPROVED_LOCKED'
+  });
+  assert.strictEqual(resArticleLock.status, 403);
+
+  // Article CAN move to SENIOR_REVIEWED
+  const resArticleReview = await invokeTransition(articleJwt, {
+    invoice_ids: [testInv.id],
+    target_status: 'SENIOR_REVIEWED'
+  });
+  assert.strictEqual(resArticleReview.status, 200);
+  assert.strictEqual(testInv.maker_checker_status, 'SENIOR_REVIEWED');
+
+  // Partner CAN grant PARTNER_APPROVED_LOCKED
+  const resPartnerLock = await invokeTransition(partnerJwt, {
+    invoice_ids: [testInv.id],
+    target_status: 'PARTNER_APPROVED_LOCKED'
+  });
+  assert.strictEqual(resPartnerLock.status, 200);
+  assert.strictEqual(testInv.maker_checker_status, 'PARTNER_APPROVED_LOCKED');
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);

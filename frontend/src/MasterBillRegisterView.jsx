@@ -20,7 +20,8 @@ export default function MasterBillRegisterView({
   allBusinesses = [],
   API_BASE_URL = '',
   authFetch = null,
-  onUpdateInvoice = null
+  onUpdateInvoice = null,
+  showToast = null
 }) {
   const [invoices, setInvoices] = useState([]);
   const [stats, setStats] = useState({
@@ -137,6 +138,124 @@ export default function MasterBillRegisterView({
 
   // Daily Digest Testing Toast
   const [digestStatus, setDigestStatus] = useState(null);
+
+  // Phase 2: Maker-Checker & Keyboard-First Bulk Selection
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [focusedRowIdx, setFocusedRowIdx] = useState(0);
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  const isPartnerOrAdmin = ['partner_ca', 'ca', 'super_admin'].includes(user?.role || effectiveRole);
+
+  const toggleSelectId = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllEligible = () => {
+    const eligible = invoices
+      .filter((i) => i.is_itc_eligible !== false && i.extraction_status !== 'needs_review')
+      .map((i) => i.id);
+    setSelectedIds(new Set(eligible));
+    showToast?.(`Selected ${eligible.length} eligible/matched invoice(s)`, 'info');
+  };
+
+  const handleMakerCheckerBulk = async (targetStatus, flagSec175 = false) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) {
+      showToast?.('Select at least one invoice (Space/X or M to Select All Eligible)', 'error');
+      return;
+    }
+    setBulkBusy(true);
+    try {
+      const token = (typeof window !== 'undefined' ? (localStorage.getItem('capos_token') || localStorage.getItem('bg_token') || localStorage.getItem('token')) : '') || '';
+      const baseUrl = API_BASE_URL ? API_BASE_URL.replace(/\/api\/?$/, '') : '';
+      const fetcher = authFetch
+        ? (path, opts) => authFetch(path, opts)
+        : (path, opts) => fetch(`${baseUrl}/api${path}`, {
+            ...opts,
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+              ...(opts?.headers || {})
+            }
+          });
+
+      const res = await fetcher('/invoices/maker-checker/transition', {
+        method: 'POST',
+        body: JSON.stringify({
+          invoice_ids: ids,
+          target_status: targetStatus,
+          flag_sec_17_5: flagSec175
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast?.(data.error || 'Maker-Checker transition failed', 'error');
+        return;
+      }
+
+      setInvoices((prev) =>
+        prev.map((inv) => {
+          if (!selectedIds.has(inv.id)) return inv;
+          return {
+            ...inv,
+            ...(flagSec175 ? { is_itc_eligible: false, ineligibility_reason: 'Flagged Blocked Credit u/s 17(5)' } : {}),
+            ...(targetStatus ? { maker_checker_status: targetStatus } : {}),
+            ...(targetStatus === 'PARTNER_APPROVED_LOCKED' ? { extraction_status: 'confirmed' } : {})
+          };
+        })
+      );
+      setSelectedIds(new Set());
+      showToast?.(
+        flagSec175
+          ? `Flagged ${data.updated_count} invoice(s) as Sec 17(5) Blocked`
+          : `Updated ${data.updated_count} invoice(s) to ${targetStatus}`,
+        'success'
+      );
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+      if (!invoices || invoices.length === 0) return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusedRowIdx((idx) => Math.min(invoices.length - 1, idx + 1));
+      } else if (key === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusedRowIdx((idx) => Math.max(0, idx - 1));
+      } else if (key === 'x' || e.key === ' ') {
+        e.preventDefault();
+        const target = invoices[focusedRowIdx];
+        if (target) toggleSelectId(target.id);
+      } else if (key === 'm') {
+        e.preventDefault();
+        selectAllEligible();
+      } else if (key === 'a') {
+        e.preventDefault();
+        handleMakerCheckerBulk(isPartnerOrAdmin ? 'PARTNER_APPROVED_LOCKED' : 'SENIOR_REVIEWED', false);
+      } else if (key === 'b') {
+        e.preventDefault();
+        handleMakerCheckerBulk(null, true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [invoices, focusedRowIdx, selectedIds, isPartnerOrAdmin]);
 
   // Fetch Invoices from Master Register API with resilient fallback
   const fetchMasterRegister = async () => {
@@ -770,12 +889,73 @@ export default function MasterBillRegisterView({
             )}
           </div>
 
+          {/* PHASE 2: KEYBOARD-FIRST MAKER-CHECKER BULK BAR */}
+          <div className="hidden md:flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 bg-slate-900 text-slate-100 border-b border-slate-800 text-xs">
+            <div className="flex items-center gap-3">
+              <span className="font-bold text-teal-400">
+                {selectedIds.size} selected
+              </span>
+              <span className="text-[11px] text-slate-400">
+                Keys: <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">J/K</kbd> Move ·{' '}
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">Space/X</kbd> Select ·{' '}
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">M</kbd> All Eligible ·{' '}
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">A</kbd> Approve ·{' '}
+                <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">B</kbd> Flag 17(5)
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={selectAllEligible}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold"
+              >
+                Select All Eligible (M)
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy || selectedIds.size === 0}
+                onClick={() => handleMakerCheckerBulk('SENIOR_REVIEWED', false)}
+                className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold disabled:opacity-40"
+              >
+                Mark Senior Reviewed
+              </button>
+              {isPartnerOrAdmin && (
+                <button
+                  type="button"
+                  disabled={bulkBusy || selectedIds.size === 0}
+                  onClick={() => handleMakerCheckerBulk('PARTNER_APPROVED_LOCKED', false)}
+                  className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold disabled:opacity-40"
+                >
+                  Partner Approve &amp; Lock (A)
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={bulkBusy || selectedIds.size === 0}
+                onClick={() => handleMakerCheckerBulk(null, true)}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold disabled:opacity-40"
+              >
+                Flag Sec 17(5) (B)
+              </button>
+            </div>
+          </div>
+
           {/* DESKTOP / TABLET TABLE (>= 768px) */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider">
-                  <th className="py-3 px-3 w-10 text-center"></th>
+                  <th className="py-3 px-3 w-12 text-center">
+                    <input
+                      type="checkbox"
+                      checked={invoices.length > 0 && selectedIds.size === invoices.length}
+                      onChange={(e) => {
+                        if (e.target.checked) setSelectedIds(new Set(invoices.map((i) => i.id)));
+                        else setSelectedIds(new Set());
+                      }}
+                      className="rounded border-slate-300 text-teal-600"
+                    />
+                  </th>
                   <th className="py-3 px-3">Invoice Details</th>
                   <th className="py-3 px-4">Vendor & Legal GSTIN</th>
                   <th className="py-3 px-3 text-center">Pages / Items</th>
@@ -806,9 +986,12 @@ export default function MasterBillRegisterView({
                     </td>
                   </tr>
                 ) : (
-                  invoices.map((inv) => {
+                  invoices.map((inv, rowIdx) => {
                     const isExpanded = expandedRowIds.has(inv.id);
                     const isMultiPage = (inv.page_count || 1) > 1 || inv.is_multi_page;
+                    const isSelected = selectedIds.has(inv.id);
+                    const isFocused = rowIdx === focusedRowIdx;
+                    const mcStatus = inv.maker_checker_status || (inv.extraction_status === 'confirmed' ? 'PARTNER_APPROVED_LOCKED' : 'ARTICLE_DRAFT');
 
                     // Parse line items for preview in expanded state
                     let items = [];
@@ -826,23 +1009,30 @@ export default function MasterBillRegisterView({
                       <React.Fragment key={inv.id}>
                         {/* Master Row */}
                         <tr
-                          className={`hover:bg-slate-50/80 transition-colors group ${isExpanded ? 'bg-indigo-50/20' : ''}`}
+                          onClick={() => setFocusedRowIdx(rowIdx)}
+                          className={`hover:bg-slate-50/80 transition-colors group ${isExpanded ? 'bg-indigo-50/20' : ''} ${isSelected ? 'bg-teal-50/40' : ''} ${isFocused ? 'ring-2 ring-inset ring-teal-500/60' : ''}`}
                         >
-                          {/* Chevron for multi-page bills */}
+                          {/* Checkbox + Chevron for multi-page bills */}
                           <td className="py-3.5 px-3 text-center">
-                            {isMultiPage ? (
-                              <button
-                                onClick={() => toggleRowExpand(inv.id)}
-                                className="w-6 h-6 rounded-md hover:bg-indigo-100 text-indigo-600 flex items-center justify-center transition-colors"
-                                title={isExpanded ? 'Collapse Line Items' : 'Expand Multi-Page Items'}
-                              >
-                                <span className="material-symbols-outlined text-[18px]">
-                                  {isExpanded ? 'expand_less' : 'expand_more'}
-                                </span>
-                              </button>
-                            ) : (
-                              <span className="text-slate-300 text-[10px]">●</span>
-                            )}
+                            <div className="flex items-center justify-center gap-1">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelectId(inv.id)}
+                                className="rounded border-slate-300 text-teal-600"
+                              />
+                              {isMultiPage && (
+                                <button
+                                  onClick={() => toggleRowExpand(inv.id)}
+                                  className="w-5 h-5 rounded-md hover:bg-indigo-100 text-indigo-600 flex items-center justify-center transition-colors"
+                                  title={isExpanded ? 'Collapse Line Items' : 'Expand Multi-Page Items'}
+                                >
+                                  <span className="material-symbols-outlined text-[16px]">
+                                    {isExpanded ? 'expand_less' : 'expand_more'}
+                                  </span>
+                                </button>
+                              )}
+                            </div>
                           </td>
 
                           {/* Invoice # & Date */}
@@ -917,6 +1107,17 @@ export default function MasterBillRegisterView({
                                   Confirmed
                                 </span>
                               )}
+                              <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${
+                                mcStatus === 'PARTNER_APPROVED_LOCKED'
+                                  ? 'bg-teal-100 text-teal-900 border border-teal-300'
+                                  : mcStatus === 'SENIOR_REVIEWED'
+                                    ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                                    : mcStatus === 'REJECTED_RETURNED'
+                                      ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                                      : 'bg-slate-100 text-slate-700 border border-slate-200'
+                              }`}>
+                                {mcStatus.replace(/_/g, ' ')}
+                              </span>
                             </div>
                           </td>
 

@@ -40,6 +40,7 @@ const createTallyRouter = require('./routes/tally');
 const createComplianceRouter = require('./routes/compliance');
 const createPortalUploadRouter = require('./routes/portalUpload');
 const createPracticeBillingRouter = require('./routes/practiceBilling');
+const createExcelMapperRouter = require('./routes/excelMapper');
 const inventoryBrain = null;
 const {
   evaluateSection175Eligibility,
@@ -782,6 +783,12 @@ async function initializeDatabase() {
       "ALTER TABLE businesses ADD COLUMN last_digest_sent_at TIMESTAMP NULL;",
       "ALTER TABLE businesses ADD COLUMN logo_url MEDIUMTEXT NULL;",
       "ALTER TABLE businesses ADD COLUMN brand_color VARCHAR(16) NULL;",
+      "ALTER TABLE businesses ADD COLUMN excel_column_mapping JSON NULL;",
+      "ALTER TABLE businesses ADD COLUMN tally_ledger_mapping JSON NULL;",
+      "ALTER TABLE invoices ADD COLUMN maker_checker_status ENUM('ARTICLE_DRAFT','SENIOR_REVIEWED','PARTNER_APPROVED_LOCKED','REJECTED_RETURNED') DEFAULT 'ARTICLE_DRAFT';",
+      "ALTER TABLE invoices ADD COLUMN maker_checker_updated_by VARCHAR(100) NULL;",
+      "ALTER TABLE invoices ADD COLUMN maker_checker_updated_at TIMESTAMP NULL;",
+      "ALTER TABLE invoices ADD COLUMN maker_checker_reason VARCHAR(255) NULL;",
       "UPDATE invoices SET page_urls_json = JSON_ARRAY(file_url), page_count = 1 WHERE (page_urls_json IS NULL OR page_urls_json = 'null') AND file_url IS NOT NULL AND file_url != '';"
     ];
     for (const q of invoiceMigrations) {
@@ -1302,7 +1309,7 @@ async function permanentlyPurgeUser(userId) {
 async function purgeExpiredDeletedUsers() {
   const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
   try {
-    if (isDbMockMode) {
+    if (isDbMockMode || !dbPool) {
       const now = Date.now();
       const expired = (mockDb.users || []).filter(
         u => u.deleted_at && (now - new Date(u.deleted_at).getTime()) >= SEVEN_DAYS_MS
@@ -1916,7 +1923,7 @@ app.get('/api/admin/businesses', authenticateToken, async (req, res) => {
     return res.status(403).json({ error: 'Access denied: Super Admin privilege required.' });
   }
   try {
-    if (isDbMockMode) {
+    if (isDbMockMode || !dbPool) {
       const list = (mockDb.businesses || []).map(b => {
         const ca = b.ca_id ? (mockDb.users || []).find(u => Number(u.id) === Number(b.ca_id)) : null;
         return { ...b, ca_name: ca?.name || null, ca_email: ca?.email || null };
@@ -1943,7 +1950,7 @@ app.put('/api/admin/businesses/:id/assign-ca', authenticateToken, async (req, re
   const caId = req.body?.ca_id ? Number(req.body.ca_id) : null;
 
   try {
-    if (isDbMockMode) {
+    if (isDbMockMode || !dbPool) {
       const biz = (mockDb.businesses || []).find(b => b.id === businessId);
       if (!biz) return res.status(404).json({ error: 'Business not found' });
       biz.ca_id = caId;
@@ -2897,7 +2904,7 @@ app.post('/api/admin/users/:id/restore', authenticateToken, async (req, res) => 
   const userId = parseInt(req.params.id);
 
   try {
-    if (isDbMockMode) {
+    if (isDbMockMode || !dbPool) {
       const user = mockDb.users.find(u => u.id === userId);
       if (!user) return res.status(404).json({ error: 'User not found' });
       user.status = 'active';
@@ -5666,6 +5673,9 @@ app.post('/api/invoices/review', authenticateToken, async (req, res) => {
   if (isDbMockMode) {
     const invoice = mockDb.invoices.find(i => i.id === invoice_id);
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+    if (invoice.maker_checker_status === 'PARTNER_APPROVED_LOCKED') {
+      return res.status(403).json({ error: 'Invoice is PARTNER_APPROVED_LOCKED. A Partner must return/unlock it before editing.' });
+    }
     if (action === 'confirm') {
       Object.assign(invoice, updated_data, { extraction_status: 'confirmed', extraction_confidence: 1.0 });
       if (!mockDb.ocr_learning_memory) mockDb.ocr_learning_memory = [];
@@ -5695,12 +5705,15 @@ app.post('/api/invoices/review', authenticateToken, async (req, res) => {
   try {
     // Verify invoice belongs to CA's business clients
     const [invCheck] = await dbPool.query(`
-      SELECT i.id FROM invoices i
+      SELECT i.id, i.maker_checker_status FROM invoices i
       JOIN businesses b ON i.business_id = b.id
       WHERE i.id = ? AND b.ca_id = ?
     `, [invoice_id, req.ca.id]);
 
     if (invCheck.length === 0) return res.status(403).json({ error: 'Unauthorized' });
+    if (invCheck[0].maker_checker_status === 'PARTNER_APPROVED_LOCKED') {
+      return res.status(403).json({ error: 'Invoice is PARTNER_APPROVED_LOCKED. A Partner must return/unlock it before editing.' });
+    }
 
     if (action === 'confirm') {
       await dbPool.query(`
@@ -6082,7 +6095,7 @@ app.post('/api/businesses', authenticateToken, async (req, res) => {
 app.get('/api/businesses/:id/link-requests', authenticateToken, async (req, res) => {
   const businessId = parseInt(req.params.id, 10);
   try {
-    if (isDbMockMode) {
+    if (isDbMockMode || !dbPool) {
       const biz = mockDb.businesses.find(b => b.id === businessId);
       if (!biz) return res.status(404).json({ error: 'Business not found' });
       if (!(await canAccessBusiness(req, biz))) return res.status(403).json({ error: 'Access denied' });
@@ -6128,7 +6141,7 @@ app.post('/api/businesses/:id/link-requests/:linkId/respond', authenticateToken,
   const newStatus = action === 'approve' ? 'active' : 'rejected';
 
   try {
-    if (isDbMockMode) {
+    if (isDbMockMode || !dbPool) {
       const biz = mockDb.businesses.find(b => b.id === businessId);
       if (!biz) return res.status(404).json({ error: 'Business not found' });
       if (!(await canAccessBusiness(req, biz))) return res.status(403).json({ error: 'Access denied' });
@@ -6167,7 +6180,7 @@ app.post('/api/businesses/:id/connect-ca', authenticateToken, async (req, res) =
   const p10 = normalizePhoneNumber(identifier);
 
   try {
-    if (isDbMockMode) {
+    if (isDbMockMode || !dbPool) {
       const biz = mockDb.businesses.find(b => b.id === businessId);
       if (!biz) return res.status(404).json({ error: 'Business not found' });
       if (!(await canAccessBusiness(req, biz))) return res.status(403).json({ error: 'Access denied' });
@@ -6741,6 +6754,177 @@ ${voucherXmls.join('\n')}
 </ENVELOPE>`;
 }
 
+async function logCaAuditAction(userId, userName, userRole, actionType, entityType, entityId, description) {
+  const safeRole = userRole === 'article_assistant' ? 'article_assistant' : 'partner_ca';
+  if (isDbMockMode) {
+    if (!mockDb.audit_logs) mockDb.audit_logs = [];
+    mockDb.audit_logs.unshift({
+      id: mockDb.audit_logs.length + 1,
+      user_id: userId || 1,
+      user_name: userName || 'CA User',
+      user_role: safeRole,
+      action_type: actionType,
+      entity_type: entityType,
+      entity_id: String(entityId || ''),
+      description,
+      created_at: new Date().toISOString()
+    });
+    return;
+  }
+  try {
+    await dbPool.query(
+      `INSERT INTO audit_logs (user_id, user_name, user_role, action_type, entity_type, entity_id, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [userId || 1, userName || 'CA User', safeRole, actionType, entityType, String(entityId || ''), description]
+    );
+  } catch (e) {
+    console.warn('[CA Audit Log Error]', e.message);
+  }
+}
+
+// 7b. POST Maker-Checker State Machine Transition (Single & Bulk + Optional Sec 17(5) Flag)
+app.post('/api/invoices/maker-checker/transition', authenticateToken, async (req, res) => {
+  const {
+    invoice_ids = [],
+    target_status,
+    reason = '',
+    flag_sec_17_5 = false
+  } = req.body || {};
+
+  const ALLOWED_STATES = ['ARTICLE_DRAFT', 'SENIOR_REVIEWED', 'PARTNER_APPROVED_LOCKED', 'REJECTED_RETURNED'];
+  const ids = Array.isArray(invoice_ids) ? invoice_ids.map(Number).filter(Boolean) : [];
+  if (ids.length === 0) {
+    return res.status(400).json({ success: false, error: 'invoice_ids array is required' });
+  }
+  if (!flag_sec_17_5 && !ALLOWED_STATES.includes(target_status)) {
+    return res.status(400).json({ success: false, error: `Invalid target_status. Must be one of: ${ALLOWED_STATES.join(', ')}` });
+  }
+
+  const actorRole = req.role || req.user?.role || 'partner_ca';
+  const isPartnerOrAdmin = actorRole === 'partner_ca' || actorRole === 'ca' || actorRole === 'super_admin';
+
+  if (target_status === 'PARTNER_APPROVED_LOCKED' && !isPartnerOrAdmin) {
+    return res.status(403).json({
+      success: false,
+      error: 'Maker-Checker Gate: Only a CA Partner can grant PARTNER_APPROVED_LOCKED sign-off.'
+    });
+  }
+
+  const actorName = req.user?.name || req.ca?.name || 'CA Staff';
+  const nowIso = new Date().toISOString();
+
+  try {
+    if (isDbMockMode || !dbPool) {
+      let updatedCount = 0;
+      const updatedInvoices = [];
+      for (const inv of mockDb.invoices || []) {
+        if (!ids.includes(Number(inv.id))) continue;
+        const biz = (mockDb.businesses || []).find(b => Number(b.id) === Number(inv.business_id));
+        if (biz && !(await canAccessBusiness(req, biz))) continue;
+
+        if (flag_sec_17_5) {
+          inv.is_itc_eligible = false;
+          inv.ineligibility_reason = reason || 'Flagged Blocked Credit u/s 17(5) (Bulk Keyboard Action)';
+          inv.maker_checker_updated_by = actorName;
+          inv.maker_checker_updated_at = nowIso;
+        }
+        if (target_status && ALLOWED_STATES.includes(target_status)) {
+          inv.maker_checker_status = target_status;
+          inv.maker_checker_updated_by = actorName;
+          inv.maker_checker_updated_at = nowIso;
+          if (reason) inv.maker_checker_reason = reason;
+          if (target_status === 'PARTNER_APPROVED_LOCKED') {
+            inv.extraction_status = 'confirmed';
+          } else if (target_status === 'REJECTED_RETURNED') {
+            inv.extraction_status = 'needs_review';
+          }
+        }
+        updatedCount++;
+        updatedInvoices.push(inv);
+      }
+
+      if (updatedCount === 0) {
+        return res.status(404).json({ success: false, error: 'No accessible invoices found for given invoice_ids' });
+      }
+
+      await logCaAuditAction(
+        req.user?.id || 1,
+        actorName,
+        actorRole,
+        flag_sec_17_5 ? 'BULK_SEC_17_5_FLAGGED' : `MAKER_CHECKER_${target_status}`,
+        'invoice_batch',
+        ids.join(','),
+        `${actorName} (${actorRole}) ${flag_sec_17_5 ? 'flagged Sec 17(5) blocked credit on' : `transitioned to ${target_status} for`} ${updatedCount} invoice(s).`
+      );
+
+      return res.json({
+        success: true,
+        updated_count: updatedCount,
+        target_status: target_status || null,
+        flag_sec_17_5: Boolean(flag_sec_17_5),
+        invoices: updatedInvoices
+      });
+    }
+
+    const placeholders = ids.map(() => '?').join(',');
+    const [rows] = await dbPool.query(
+      `SELECT i.*, b.ca_id FROM invoices i JOIN businesses b ON b.id = i.business_id WHERE i.id IN (${placeholders})`,
+      ids
+    );
+    const accessibleIds = [];
+    for (const r of rows) {
+      if (await canAccessBusiness(req, { id: r.business_id, ca_id: r.ca_id })) {
+        accessibleIds.push(r.id);
+      }
+    }
+    if (accessibleIds.length === 0) {
+      return res.status(403).json({ success: false, error: 'No accessible invoices found for given invoice_ids' });
+    }
+
+    const accPlaceholders = accessibleIds.map(() => '?').join(',');
+    if (flag_sec_17_5) {
+      await dbPool.query(
+        `UPDATE invoices SET is_itc_eligible = 0, ineligibility_reason = ?, maker_checker_updated_by = ?, maker_checker_updated_at = NOW() WHERE id IN (${accPlaceholders})`,
+        [reason || 'Flagged Blocked Credit u/s 17(5) (Bulk Keyboard Action)', actorName, ...accessibleIds]
+      );
+    }
+    if (target_status && ALLOWED_STATES.includes(target_status)) {
+      const extStatus = target_status === 'PARTNER_APPROVED_LOCKED'
+        ? 'confirmed'
+        : (target_status === 'REJECTED_RETURNED' ? 'needs_review' : null);
+      await dbPool.query(
+        `UPDATE invoices
+         SET maker_checker_status = ?,
+             maker_checker_updated_by = ?,
+             maker_checker_updated_at = NOW(),
+             maker_checker_reason = COALESCE(NULLIF(?, ''), maker_checker_reason),
+             extraction_status = COALESCE(?, extraction_status)
+         WHERE id IN (${accPlaceholders})`,
+        [target_status, actorName, reason || '', extStatus, ...accessibleIds]
+      );
+    }
+
+    await logCaAuditAction(
+      req.user?.id || 1,
+      actorName,
+      actorRole,
+      flag_sec_17_5 ? 'BULK_SEC_17_5_FLAGGED' : `MAKER_CHECKER_${target_status}`,
+      'invoice_batch',
+      accessibleIds.join(','),
+      `${actorName} (${actorRole}) ${flag_sec_17_5 ? 'flagged Sec 17(5) blocked credit on' : `transitioned to ${target_status} for`} ${accessibleIds.length} invoice(s).`
+    );
+
+    res.json({
+      success: true,
+      updated_count: accessibleIds.length,
+      target_status: target_status || null,
+      flag_sec_17_5: Boolean(flag_sec_17_5)
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Modular TallyPrime Desktop Integration Router
 app.use('/api/tally', createTallyRouter({
   getDbPool: () => dbPool,
@@ -6748,7 +6932,19 @@ app.use('/api/tally', createTallyRouter({
   mockDb,
   authenticateToken,
   checkTallyConnection,
-  generateTallyXml
+  generateTallyXml,
+  canAccessBusiness,
+  logCaAuditAction
+}));
+
+// Messy Excel (.xlsx / .csv) Auto-Mapper Router
+app.use('/api/excel-mapper', createExcelMapperRouter({
+  getDbPool: () => dbPool,
+  getIsDbMockMode: () => isDbMockMode,
+  mockDb,
+  authenticateToken,
+  canAccessBusiness,
+  logCaAuditAction
 }));
 
 // 4D. GET Complete ICAI SA 230 Audit Documentation Package Export

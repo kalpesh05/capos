@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS businesses (
   last_digest_sent_at TIMESTAMP NULL,
   logo_url MEDIUMTEXT NULL,
   brand_color VARCHAR(16) NULL,
+  excel_column_mapping JSON NULL,
+  tally_ledger_mapping JSON NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (ca_id) REFERENCES accountants(id) ON DELETE SET NULL
 );
@@ -62,6 +64,10 @@ CREATE TABLE IF NOT EXISTS invoices (
   audio_intent VARCHAR(50) NULL,
   extraction_confidence DECIMAL(3,2),
   extraction_status ENUM('pending','extracted','needs_review','confirmed') DEFAULT 'pending',
+  maker_checker_status ENUM('ARTICLE_DRAFT','SENIOR_REVIEWED','PARTNER_APPROVED_LOCKED','REJECTED_RETURNED') DEFAULT 'ARTICLE_DRAFT',
+  maker_checker_updated_by VARCHAR(100) NULL,
+  maker_checker_updated_at TIMESTAMP NULL,
+  maker_checker_reason VARCHAR(255) NULL,
   is_itc_eligible BOOLEAN DEFAULT TRUE,
   ineligibility_reason VARCHAR(255) NULL,
   tax_slabs_json JSON NULL,

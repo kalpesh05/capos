@@ -5,17 +5,20 @@ const PracticeBillingView = lazy(() => import('./PracticeBillingView'));
 const PortalUploadHubView = lazy(() => import('./PortalUploadHubView'));
 const BankStatementView = lazy(() => import('./BankStatementView'));
 const MasterBillRegisterView = lazy(() => import('./MasterBillRegisterView'));
+const ExcelAutoMapperView = lazy(() => import('./ExcelAutoMapperView'));
+const TallySyncAndMappingView = lazy(() => import('./TallySyncAndMappingView'));
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
 const NAV_ITEMS = [
   { id: 'client-hub', label: 'Multi-GSTIN Client Hub', icon: 'domain' },
+  { id: 'excel-mapper', label: 'Messy Excel Auto-Mapper', icon: 'table_view' },
   { id: 'portal-upload', label: 'Bulk Upload & Auto-Sort', icon: 'cloud_upload' },
   { id: 'master-register', label: 'Master Inward Register', icon: 'table_chart' },
   { id: 'bank-statements', label: 'Bank Statement AI', icon: 'account_balance' },
   { id: 'gstr2b-recon', label: 'GSTR-2B / IMS Recon', icon: 'compare_arrows' },
   { id: 'practice-billing', label: 'Practice Billing & 194J', icon: 'payments' },
-  { id: 'tally-sync', label: 'TallyPrime Sync & Export', icon: 'sync' },
+  { id: 'tally-sync', label: 'TallyPrime Sync & Mapping', icon: 'sync' },
 ];
 
 export default function App() {
@@ -317,9 +320,28 @@ export default function App() {
             </Suspense>
           )}
 
+          {activeView === 'excel-mapper' && (
+            <Suspense fallback={<div className="text-xs text-slate-400">Loading Excel Auto-Mapper...</div>}>
+              <ExcelAutoMapperView
+                selectedBusiness={selectedBusiness}
+                authFetch={authFetch}
+                showToast={showToast}
+                onImported={() => setActiveView('master-register')}
+              />
+            </Suspense>
+          )}
+
           {activeView === 'master-register' && (
             <Suspense fallback={<div className="text-xs text-slate-400">Loading Master Register...</div>}>
-              <MasterBillRegisterView business={selectedBusiness} businesses={businesses} authFetch={authFetch} API_BASE_URL={API_BASE_URL} showToast={showToast} />
+              <MasterBillRegisterView
+                business={selectedBusiness}
+                businesses={businesses}
+                user={user}
+                effectiveRole={user?.role || 'partner_ca'}
+                authFetch={authFetch}
+                API_BASE_URL={API_BASE_URL}
+                showToast={showToast}
+              />
             </Suspense>
           )}
 
@@ -358,15 +380,16 @@ export default function App() {
           )}
 
           {activeView === 'tally-sync' && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-              <h2 className="text-lg font-bold">TallyPrime Port 9000 &amp; XML Export</h2>
-              <p className="text-xs text-slate-600">{tallyStatus?.status_message || 'Checking local TallyPrime Port 9000 status...'}</p>
-              {selectedBusiness && (
-                <button type="button" onClick={() => exportTallyXml(selectedBusiness)} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold">
-                  Download Multi-Voucher Tally XML ({selectedBusiness.name})
-                </button>
-              )}
-            </div>
+            <Suspense fallback={<div className="text-xs text-slate-400">Loading TallyPrime Sync &amp; Mapping...</div>}>
+              <TallySyncAndMappingView
+                selectedBusiness={selectedBusiness}
+                tallyStatus={tallyStatus}
+                onRefreshStatus={checkTally}
+                authFetch={authFetch}
+                showToast={showToast}
+                onGoToRegister={() => setActiveView('master-register')}
+              />
+            </Suspense>
           )}
         </div>
       </main>
