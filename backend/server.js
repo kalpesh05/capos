@@ -116,6 +116,27 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Pilot & Production Integration Readiness Check (never exposes secrets)
+app.get('/api/health/readiness', (req, res) => {
+  const checks = {
+    database: Boolean(dbPool && !dbConnectionError),
+    jwt_secret_configured: Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET !== 'billguru-super-secret-key-123'),
+    gsp_vault_key_configured: Boolean(process.env.GSP_VAULT_KEY),
+    gsp_sandbox_live: Boolean(process.env.SANDBOX_API_KEY && process.env.SANDBOX_API_SECRET),
+    gemini_ocr_live: Boolean(process.env.GEMINI_API_KEY),
+    whatsapp_meta_live: Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_ID),
+    smtp_email_live: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER)
+  };
+  const liveCount = Object.values(checks).filter(Boolean).length;
+  res.json({
+    success: true,
+    ready_for_pilot: checks.database && checks.jwt_secret_configured,
+    live_integrations: liveCount,
+    total_checks: Object.keys(checks).length,
+    checks
+  });
+});
+
 // Fail fast with 503 if live database is unavailable (never serve silent mock data)
 app.use('/api', (req, res, next) => {
   if (req.path === '/health') return next();

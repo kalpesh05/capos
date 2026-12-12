@@ -2098,6 +2098,63 @@ it('should list SA 230 audit logs and enforce Partner-only team member managemen
   assert.strictEqual(susRes.body.member.status, 'suspended');
 });
 
+console.log('\n📦 Section 29: Production Hardening — Readiness, Schema Parity & Real Bank Text Parser');
+
+it('should validate schema.sql parity and parse real multi-line bank statement text', async () => {
+  const { verifySchemaSql } = require('./scripts/verify-schema');
+  const schemaCheck = verifySchemaSql();
+  assert.strictEqual(schemaCheck.ok, true, `Schema check failed: ${JSON.stringify(schemaCheck)}`);
+
+  const { app } = require('./server');
+  const jwt = require('jsonwebtoken');
+  const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
+  const partnerJwt = jwt.sign({ id: 2, name: 'CA Rajesh Shah', role: 'partner_ca' }, JWT_SECRET);
+
+  // 1. Readiness endpoint
+  const rLayer = app._router.stack.find(l => l.route && l.route.path === '/api/health/readiness' && l.route.methods.get);
+  let rBody = null;
+  await rLayer.route.stack[0].handle({}, { json: (d) => { rBody = d; } });
+  assert.strictEqual(rBody.success, true);
+  assert.ok(rBody.checks && typeof rBody.checks.database === 'boolean');
+
+  // 2. Real raw_text bank statement parsing
+  const pLayer = app._router.stack.find(l => l.route && l.route.path === '/api/bank-statements/parse' && l.route.methods.post);
+  let pStatus = 200;
+  let pBody = null;
+  const req = {
+    method: 'POST',
+    url: '/api/bank-statements/parse',
+    headers: { authorization: `Bearer ${partnerJwt}` },
+    body: {
+      business_id: 1,
+      bank_name: 'HDFC Bank Current Account',
+      raw_text: [
+        '12/07/2026 UPI/991122/SHARMAWHOLESALE/PAYMENT-INV4519 17700.00 DR',
+        '15/07/2026 POS/SWIPE/PAYU-SETTLEMENT/BATCH99 84500.00 CR'
+      ].join('\n')
+    },
+    query: {},
+    params: {}
+  };
+  await new Promise((resolve) => {
+    const res = {
+      status(code) { pStatus = code; return this; },
+      json(data) { pBody = data; resolve(); return this; }
+    };
+    let idx = 0;
+    const runNext = () => {
+      const stackLayer = pLayer.route.stack[idx++];
+      if (!stackLayer) return resolve();
+      Promise.resolve(stackLayer.handle(req, res, runNext)).catch(() => resolve());
+    };
+    runNext();
+  });
+  assert.strictEqual(pStatus, 200);
+  assert.strictEqual(pBody.transactions.length, 2);
+  assert.strictEqual(pBody.transactions[0].type, 'DEBIT');
+  assert.strictEqual(pBody.transactions[1].type, 'CREDIT');
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);

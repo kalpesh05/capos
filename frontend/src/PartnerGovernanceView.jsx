@@ -5,6 +5,7 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
   const [auditLogs, setAuditLogs] = useState([]);
   const [timeSummary, setTimeSummary] = useState(null);
   const [team, setTeam] = useState([]);
+  const [readiness, setReadiness] = useState(null);
   const [newMember, setNewMember] = useState({ name: '', email: '', phone: '', role: 'article_assistant' });
   const [loading, setLoading] = useState(false);
 
@@ -13,10 +14,11 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
   const loadData = async () => {
     setLoading(true);
     try {
-      const [aRes, tRes, mRes] = await Promise.all([
+      const [aRes, tRes, mRes, rRes] = await Promise.all([
         authFetch('/governance/audit-logs'),
         authFetch('/staff-timer/summary'),
-        authFetch('/governance/team')
+        authFetch('/governance/team'),
+        authFetch('/health/readiness')
       ]);
       if (aRes.ok) {
         const d = await aRes.json();
@@ -27,6 +29,7 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
         const m = await mRes.json();
         setTeam(m.members || []);
       }
+      if (rRes.ok) setReadiness(await rRes.json());
     } finally {
       setLoading(false);
     }
@@ -116,6 +119,30 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
           </button>
         </div>
       </div>
+
+      {readiness?.checks && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-slate-900">
+              Production Pilot Readiness ({readiness.live_integrations}/{readiness.total_checks} live)
+            </span>
+            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+              readiness.ready_for_pilot ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+            }`}>
+              {readiness.ready_for_pilot ? 'READY FOR PILOT' : 'SANDBOX / ENV CONFIG NEEDED'}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(readiness.checks).map(([k, ok]) => (
+              <span key={k} className={`px-2 py-0.5 rounded font-mono text-[10px] ${
+                ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-500 border border-slate-200'
+              }`}>
+                {ok ? 'LIVE' : 'SIM'}: {k}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {tab === 'audit' && (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">

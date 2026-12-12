@@ -275,7 +275,59 @@ function setupBankStatementRoutes(app, authenticateToken) {
       return { mode, entity, ledger, group, confidence, matchedInv, itcNote };
     }
 
-    const sampleLines = [
+    // Extract lines from raw_text or PDF buffer if provided; fallback to sampleLines for demo
+    function parseRawBankLines(text) {
+      const lines = String(text || '').split(/\r\n|\n|\r/).map(l => l.trim()).filter(Boolean);
+      const out = [];
+      const dateRe = /(\d{4}-\d{2}-\d{2}|\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}|\d{1,2}[\s\-][A-Za-z]{3}[\s\-]\d{2,4})/;
+      for (const line of lines) {
+        const dm = line.match(dateRe);
+        if (!dm) continue;
+        // Extract numeric amounts (last 1-2 numbers on line)
+        const nums = (line.match(/[\d,]+\.\d{1,2}|\b\d{3,}\b/g) || [])
+          .map(n => parseFloat(n.replace(/,/g, '')))
+          .filter(n => Number.isFinite(n) && n > 0);
+        if (nums.length === 0) continue;
+        const isCr = /\b(CR|CREDIT|DEP|RECEIVED|POS|PAYU)\b/i.test(line) && !/\b(DR|DEBIT|WDL)\b/i.test(line);
+        const amt = nums[nums.length - 1];
+        const rawD = dm[1];
+        let isoDate = '2026-07-15';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(rawD)) {
+          isoDate = rawD;
+        } else {
+          const dmy = rawD.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+          if (dmy) {
+            isoDate = `${dmy[3].length === 2 ? '20' + dmy[3] : dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+          }
+        }
+        out.push({
+          date: isoDate,
+          text: line.replace(dm[0], '').trim() || line,
+          debit: isCr ? 0 : amt,
+          credit: isCr ? amt : 0
+        });
+      }
+      return out;
+    }
+
+    let extractedText = raw_text || '';
+    if (!extractedText && file_base64) {
+      const cleanB64 = String(file_base64).includes(',') ? String(file_base64).split(',')[1] : String(file_base64);
+      const pdfBytes = Buffer.from(cleanB64, 'base64');
+      const rawLatin = pdfBytes.toString('latin1');
+      // Extract PDF text operators "(...)" when present in uncompressed streams
+      const textChunks = [];
+      const tjMatches = rawLatin.match(/\(([^()]{4,160})\)\s*T[jJ]/g) || [];
+      for (const m of tjMatches) {
+        textChunks.push(m.replace(/^\(|\)\s*T[jJ]$/g, ''));
+      }
+      if (textChunks.length > 0) {
+        extractedText = textChunks.join('\n');
+      }
+    }
+
+    const parsedFromInput = extractedText ? parseRawBankLines(extractedText) : [];
+    const sampleLines = parsedFromInput.length > 0 ? parsedFromInput : [
       { date: '2026-07-03', text: 'UPI/629104819201/SHARMAWHOLESALE/HDFC/PAYMENT-INV4519', debit: 17700, credit: 0 },
       { date: '2026-07-07', text: 'POS/SWIPE/PAYU-SETTLEMENT/JUL06/BATCH9921', debit: 0, credit: 84500 },
       { date: '2026-07-12', text: 'NEFT-AXISP002194-NATIONAL-FMCG-DIST-INV3011', debit: 47200, credit: 0 },
