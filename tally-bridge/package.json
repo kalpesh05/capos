@@ -1,0 +1,13 @@
+{
+  "name": "capos-tally-desktop-agent",
+  "version": "1.0.0",
+  "description": "CAP OS TallyPrime Port 9000 Desktop Bridge Agent",
+  "main": "tally-bridge.js",
+  "bin": {
+    "capos-tally-bridge": "tally-bridge.js"
+  },
+  "scripts": {
+    "start": "node tally-bridge.js",
+    "build:win": "npx --yes pkg tally-bridge.js --targets node18-win-x64 --output dist/CAPOS-TallyBridge-Setup.exe"
+  }
+}

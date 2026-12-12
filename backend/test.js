@@ -1724,6 +1724,122 @@ it('should sync 2B/IMS + Additional Notices via GSP, run IMS bulk actions, and s
   assert.strictEqual(alertRes.body.urgent_30d_count, 1);
 });
 
+console.log('\n📦 Section 25: Phase 4 — Practice Revenue Lock (Notice Auto-Billing, Retainer Config & Overage Trigger)');
+
+it('should auto-create UNBILLED_DRAFT on Notice finalize (idempotent), configure retainers, and auto-bill overages', async () => {
+  const { createNoticesRouter } = require('./routes/notices');
+  const createPracticeBillingRouter = require('./routes/practiceBilling');
+  const createExcelMapperRouter = require('./routes/excelMapper');
+
+  const localMockDb = {
+    businesses: [
+      {
+        id: 801,
+        name: 'Mehta Exports LLP',
+        gstin: '24AAACM1234A1Z5',
+        ca_id: 2,
+        monthly_invoices_count: 99,
+        retainer_plan_json: { included_voucher_limit: 100, overage_rate: 20, notice_reply_fee: 4000 }
+      }
+    ],
+    invoices: [],
+    gst_notices: [
+      {
+        id: 301,
+        business_id: 801,
+        notice_number: 'ZA2400301',
+        form_type: 'ASMT-10',
+        tax_demand: 50000,
+        interest_demand: 9000,
+        penalty_demand: 0,
+        total_demand: 59000,
+        status: 'draft_generated'
+      }
+    ],
+    ca_practice_billable_events: [],
+    audit_logs: []
+  };
+
+  const mockAuth = (req, _res, next) => {
+    req.user = { id: 2, name: 'CA Rajesh Shah', firm_name: 'Shah & Associates', role: 'partner_ca' };
+    req.role = 'partner_ca';
+    req.ca = { id: 2 };
+    next();
+  };
+
+  const dispatch = async (router, method, path, { body = {} } = {}) => {
+    let statusCode = 200;
+    let payload = null;
+    const req = { method: method.toUpperCase(), url: path, path, headers: {}, body, query: {}, params: {} };
+    await new Promise((resolve, reject) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        json(data) { payload = data; resolve(); return this; }
+      };
+      router.handle(req, res, (err) => (err ? reject(err) : resolve()));
+    });
+    return { status: statusCode, body: payload };
+  };
+
+  const noticesRouter = createNoticesRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true,
+    logCaAuditAction: async () => {}
+  });
+  const billingRouter = createPracticeBillingRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true
+  });
+  const excelRouter = createExcelMapperRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true,
+    logCaAuditAction: async () => {}
+  });
+
+  // 1. Finalize Notice -> auto-creates UNBILLED_DRAFT (₹4,000 + 18% GST - 10% 194J TDS = ₹4,320)
+  const fin1 = await dispatch(noticesRouter, 'post', '/notices/301/finalize', {});
+  assert.strictEqual(fin1.status, 200);
+  assert.strictEqual(fin1.body.status, 'finalized');
+  assert.strictEqual(fin1.body.billable_event.invoice_status, 'UNBILLED_DRAFT');
+  assert.strictEqual(fin1.body.billable_event.net_payable_amount, 4320);
+
+  // Idempotent on repeat finalize
+  const fin2 = await dispatch(noticesRouter, 'post', '/notices/301/finalize', {});
+  assert.strictEqual(fin2.status, 200);
+  assert.strictEqual(localMockDb.ca_practice_billable_events.length, 1);
+
+  // 2. Retainer Config PUT/GET
+  const putRet = await dispatch(billingRouter, 'put', '/retainer/801', {
+    body: { retainer: { included_voucher_limit: 100, overage_rate: 25, monthly_retainer_fee: 5000, notice_reply_fee: 4000 } }
+  });
+  assert.strictEqual(putRet.status, 200);
+  assert.strictEqual(putRet.body.retainer.overage_rate, 25);
+
+  // 3. Excel Commit pushes count from 99 -> 101 (1 over limit @ ₹25 = ₹25 base) -> auto-creates OVERAGE_AUTO draft
+  const commitRes = await dispatch(excelRouter, 'post', '/commit', {
+    body: {
+      business_id: 801,
+      file_name: 'extra_bills.csv',
+      csv_text: 'Date,Inv No,Party,Taxable,CGST,SGST,Total\n12/11/2026,INV-1,Vendor X,1000,90,90,1180\n12/11/2026,INV-2,Vendor Y,2000,180,180,2360',
+      mapping: { invoice_date: 'Date', invoice_number: 'Inv No', vendor_name: 'Party', taxable_amount: 'Taxable', cgst_amount: 'CGST', sgst_amount: 'SGST', total_amount: 'Total' }
+    }
+  });
+  assert.strictEqual(commitRes.status, 200);
+  assert.strictEqual(commitRes.body.monthly_invoices_count, 101);
+  assert.ok(commitRes.body.overage_bill_created, 'Should auto-create OVERAGE_AUTO billable event');
+  assert.strictEqual(commitRes.body.overage_bill_created.trigger_type, 'OVERAGE_AUTO');
+  assert.strictEqual(commitRes.body.overage_bill_created.base_amount, 25);
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);

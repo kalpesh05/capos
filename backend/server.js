@@ -7566,7 +7566,9 @@ app.use('/api', createNoticesRouter({
   getDbPool: () => dbPool,
   getIsDbMockMode: () => isDbMockMode,
   mockDb,
-  authenticateToken
+  authenticateToken,
+  canAccessBusiness,
+  logCaAuditAction
 }));
 
 // ============================================================================

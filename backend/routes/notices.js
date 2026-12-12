@@ -1,9 +1,20 @@
 const express = require('express');
+const {
+  calculatePracticeBillAmounts,
+  buildUpiPaymentLink
+} = require('../services/practiceBillingEngine');
 
 /**
  * GST Notice & Scrutiny Copilot Router (ASMT-10 / DRC-01A / DRC-01)
  */
-function createNoticesRouter({ getDbPool, getIsDbMockMode, mockDb, authenticateToken }) {
+function createNoticesRouter({
+  getDbPool,
+  getIsDbMockMode,
+  mockDb,
+  authenticateToken,
+  canAccessBusiness,
+  logCaAuditAction
+}) {
   const router = express.Router();
 
   // 1. GET Notices for Business
@@ -156,6 +167,138 @@ Date: ${new Date().toLocaleDateString('en-IN')}`;
         cbic_circular_applied: 'Circular No. 183/15/2022-GST & Circular No. 193/05/2023-GST'
       }
     });
+  });
+
+  // 4. POST Finalize Notice Reply -> Auto-Trigger UNBILLED_DRAFT in Practice Billing
+  router.post('/notices/:noticeId/finalize', authenticateToken, async (req, res) => {
+    const { noticeId } = req.params;
+    const isMock = getIsDbMockMode();
+    const dbPool = getDbPool();
+    const caId = req.ca?.id || req.user?.id || 1;
+    const { professional_fee } = req.body || {};
+
+    try {
+      let notice = null;
+      let clientBiz = null;
+
+      if (isMock || !dbPool) {
+        notice = (mockDb.gst_notices || []).find(n => Number(n.id) === Number(noticeId));
+        if (!notice) return res.status(404).json({ success: false, error: 'Notice not found' });
+        clientBiz = (mockDb.businesses || []).find(b => Number(b.id) === Number(notice.business_id))
+          || (mockDb.demo_businesses || []).find(b => Number(b.id) === Number(notice.business_id))
+          || { id: notice.business_id, name: `Client #${notice.business_id}`, ca_id: caId };
+      } else {
+        const [nRows] = await dbPool.query('SELECT * FROM gst_notices WHERE id = ?', [noticeId]);
+        if (nRows.length === 0) return res.status(404).json({ success: false, error: 'Notice not found' });
+        notice = nRows[0];
+        const [bRows] = await dbPool.query('SELECT * FROM businesses WHERE id = ?', [notice.business_id]);
+        clientBiz = bRows[0] || { id: notice.business_id, name: `Client #${notice.business_id}`, ca_id: caId };
+      }
+
+      if (typeof canAccessBusiness === 'function' && clientBiz && !(await canAccessBusiness(req, clientBiz))) {
+        return res.status(403).json({ success: false, error: 'Access denied: Business belongs to another tenant' });
+      }
+
+      const retainerPlan = typeof clientBiz.retainer_plan_json === 'string'
+        ? JSON.parse(clientBiz.retainer_plan_json || '{}')
+        : (clientBiz.retainer_plan_json || {});
+      const feeAmount = Number(professional_fee || retainerPlan.notice_reply_fee || 2500);
+      const desc = `GST Notice Reply (${notice.form_type} #${notice.notice_number})`;
+
+      // Idempotency: avoid duplicate UNBILLED_DRAFT for the same notice
+      let existingEvent = null;
+      if (isMock || !dbPool) {
+        if (!mockDb.ca_practice_billable_events) mockDb.ca_practice_billable_events = [];
+        existingEvent = mockDb.ca_practice_billable_events.find(
+          e => Number(e.business_id) === Number(clientBiz.id) &&
+            e.trigger_type === 'NOTICE_COPILOT' &&
+            e.description === desc
+        );
+      } else {
+        const [exRows] = await dbPool.query(
+          `SELECT * FROM ca_practice_billable_events WHERE business_id = ? AND trigger_type = 'NOTICE_COPILOT' AND description = ? LIMIT 1`,
+          [clientBiz.id, desc]
+        );
+        existingEvent = exRows[0] || null;
+      }
+
+      let billableEvent = existingEvent;
+      if (!billableEvent) {
+        const calc = calculatePracticeBillAmounts({
+          baseAmount: feeAmount,
+          feeType: 'PROFESSIONAL_FEE_TAXABLE',
+          gstRate: 18,
+          tdsDeductible: true,
+          tdsRate: 10
+        });
+        const upiLink = buildUpiPaymentLink({
+          payeeName: req.user?.firm_name || 'CA Practice Desk',
+          amount: calc.net_payable_amount,
+          note: `${clientBiz.name}: ${desc}`
+        });
+
+        if (isMock || !dbPool) {
+          billableEvent = {
+            id: mockDb.ca_practice_billable_events.length + 1,
+            ca_id: caId,
+            business_id: Number(clientBiz.id),
+            business_name: clientBiz.name,
+            trigger_type: 'NOTICE_COPILOT',
+            ...calc,
+            description: desc,
+            paid_amount: 0,
+            upi_payment_link: upiLink,
+            utr_number: null,
+            tds_26as_verified: false,
+            invoice_status: 'UNBILLED_DRAFT',
+            created_at: new Date().toISOString()
+          };
+          mockDb.ca_practice_billable_events.unshift(billableEvent);
+        } else {
+          const [ins] = await dbPool.query(
+            `INSERT INTO ca_practice_billable_events
+             (ca_id, business_id, trigger_type, fee_type, description, sac_code, base_amount, gst_rate, gst_amount, gross_amount, tds_deductible, tds_rate, tds_receivable_amount, net_payable_amount, upi_payment_link, invoice_status)
+             VALUES (?, ?, 'NOTICE_COPILOT', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNBILLED_DRAFT')`,
+            [
+              caId, clientBiz.id, calc.fee_type, desc, calc.sac_code,
+              calc.base_amount, calc.gst_rate, calc.gst_amount, calc.gross_amount,
+              calc.tds_deductible ? 1 : 0, calc.tds_rate, calc.tds_receivable_amount,
+              calc.net_payable_amount, upiLink
+            ]
+          );
+          const [createdRows] = await dbPool.query('SELECT * FROM ca_practice_billable_events WHERE id = ?', [ins.insertId]);
+          billableEvent = { ...createdRows[0], business_name: clientBiz.name };
+        }
+      }
+
+      if (isMock || !dbPool) {
+        notice.status = 'finalized';
+        notice.finalized_at = new Date().toISOString();
+      } else {
+        await dbPool.query("UPDATE gst_notices SET status = 'finalized' WHERE id = ?", [notice.id]);
+      }
+
+      if (typeof logCaAuditAction === 'function') {
+        await logCaAuditAction(
+          req.user?.id || 1,
+          req.user?.name || 'CA Partner',
+          req.role || 'partner_ca',
+          'NOTICE_FINALIZED_AUTO_BILLED',
+          'gst_notice',
+          String(notice.id),
+          `Finalized ${notice.form_type} #${notice.notice_number} for ${clientBiz.name}; auto-created UNBILLED_DRAFT (₹${billableEvent.net_payable_amount}).`
+        );
+      }
+
+      res.json({
+        success: true,
+        notice_id: notice.id,
+        status: 'finalized',
+        billable_event: billableEvent
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
   });
 
   return router;

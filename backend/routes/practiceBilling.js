@@ -390,6 +390,59 @@ function createPracticeBillingRouter({
     }
   });
 
+  // 7. GET Per-Client Retainer Plan Config
+  router.get('/retainer/:businessId', authenticateToken, async (req, res) => {
+    const access = await ensureBusinessAccess(req, req.params.businessId);
+    if (!access.ok) return res.status(access.status).json({ error: access.error });
+    const raw = access.business.retainer_plan_json;
+    const plan = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw || {});
+    const retainer = {
+      included_voucher_limit: Number(plan.included_voucher_limit ?? 100),
+      overage_rate: Number(plan.overage_rate ?? 15),
+      monthly_retainer_fee: Number(plan.monthly_retainer_fee ?? 3500),
+      notice_reply_fee: Number(plan.notice_reply_fee ?? 2500),
+      gst_filing_fee: Number(plan.gst_filing_fee ?? 1500)
+    };
+    res.json({
+      success: true,
+      business_id: access.business.id,
+      business_name: access.business.name,
+      monthly_invoices_count: Number(access.business.monthly_invoices_count || 0),
+      retainer
+    });
+  });
+
+  // 8. PUT Update Per-Client Retainer Plan Config
+  router.put('/retainer/:businessId', authenticateToken, async (req, res) => {
+    const isDbMockMode = getIsDbMockMode();
+    const dbPool = getDbPool();
+    const access = await ensureBusinessAccess(req, req.params.businessId);
+    if (!access.ok) return res.status(access.status).json({ error: access.error });
+
+    const body = req.body?.retainer || req.body || {};
+    const retainer = {
+      included_voucher_limit: Math.max(1, Number(body.included_voucher_limit ?? 100)),
+      overage_rate: Math.max(0, Number(body.overage_rate ?? 15)),
+      monthly_retainer_fee: Math.max(0, Number(body.monthly_retainer_fee ?? 3500)),
+      notice_reply_fee: Math.max(0, Number(body.notice_reply_fee ?? 2500)),
+      gst_filing_fee: Math.max(0, Number(body.gst_filing_fee ?? 1500))
+    };
+
+    try {
+      if (isDbMockMode || !dbPool) {
+        access.business.retainer_plan_json = retainer;
+      } else {
+        await dbPool.query(
+          'UPDATE businesses SET retainer_plan_json = ? WHERE id = ?',
+          [JSON.stringify(retainer), access.business.id]
+        );
+      }
+      res.json({ success: true, business_id: access.business.id, retainer });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   return router;
 }
 

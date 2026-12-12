@@ -7,6 +7,11 @@ const {
   normalizeMappedRows
 } = require('../services/excelAutoMapper');
 const { evaluateSection175Eligibility, validateTaxRateAndPos } = require('../services/itcEligibilityEngine');
+const {
+  evaluateRetainerOverage,
+  calculatePracticeBillAmounts,
+  buildUpiPaymentLink
+} = require('../services/practiceBillingEngine');
 
 function evaluateRowCompliance(row, recipientGstin) {
   const sec175 = evaluateSection175Eligibility({
@@ -280,6 +285,66 @@ function createExcelMapperRouter({
         );
       }
 
+      // Phase 4: Update monthly_invoices_count & auto-create UNBILLED_DRAFT on retainer overage
+      let overageBillCreated = null;
+      const newMonthlyCount = Number(biz.monthly_invoices_count || 0) + insertedInvoices.length;
+      if (isMock) {
+        biz.monthly_invoices_count = newMonthlyCount;
+      } else {
+        await dbPool.query('UPDATE businesses SET monthly_invoices_count = ? WHERE id = ?', [newMonthlyCount, biz.id]);
+        biz.monthly_invoices_count = newMonthlyCount;
+      }
+
+      const overageEval = evaluateRetainerOverage(biz);
+      if (overageEval.is_over_limit && overageEval.overage_amount > 0) {
+        const calc = calculatePracticeBillAmounts({
+          baseAmount: overageEval.overage_amount,
+          feeType: 'PROFESSIONAL_FEE_TAXABLE',
+          gstRate: 18,
+          tdsDeductible: true,
+          tdsRate: 10
+        });
+        const desc = `Retainer Overage: ${overageEval.overage_units} extra vouchers @ ₹${overageEval.overage_rate}/voucher (Limit: ${overageEval.included_voucher_limit})`;
+        const upiLink = buildUpiPaymentLink({
+          payeeName: req.user?.firm_name || 'CA Practice Desk',
+          amount: calc.net_payable_amount,
+          note: `${biz.name} Retainer Overage`
+        });
+        const caId = biz.ca_id || req.ca?.id || req.user?.id || 1;
+        if (isMock) {
+          if (!mockDb.ca_practice_billable_events) mockDb.ca_practice_billable_events = [];
+          overageBillCreated = {
+            id: mockDb.ca_practice_billable_events.length + 1,
+            ca_id: caId,
+            business_id: biz.id,
+            business_name: biz.name,
+            trigger_type: 'OVERAGE_AUTO',
+            ...calc,
+            description: desc,
+            paid_amount: 0,
+            upi_payment_link: upiLink,
+            utr_number: null,
+            tds_26as_verified: false,
+            invoice_status: 'UNBILLED_DRAFT',
+            created_at: new Date().toISOString()
+          };
+          mockDb.ca_practice_billable_events.unshift(overageBillCreated);
+        } else {
+          const [ins] = await dbPool.query(
+            `INSERT INTO ca_practice_billable_events
+             (ca_id, business_id, trigger_type, fee_type, description, sac_code, base_amount, gst_rate, gst_amount, gross_amount, tds_deductible, tds_rate, tds_receivable_amount, net_payable_amount, upi_payment_link, invoice_status)
+             VALUES (?, ?, 'OVERAGE_AUTO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'UNBILLED_DRAFT')`,
+            [
+              caId, biz.id, calc.fee_type, desc, calc.sac_code,
+              calc.base_amount, calc.gst_rate, calc.gst_amount, calc.gross_amount,
+              calc.tds_deductible ? 1 : 0, calc.tds_rate, calc.tds_receivable_amount,
+              calc.net_payable_amount, upiLink
+            ]
+          );
+          overageBillCreated = { id: ins.insertId, business_id: biz.id, trigger_type: 'OVERAGE_AUTO', ...calc, description: desc, invoice_status: 'UNBILLED_DRAFT' };
+        }
+      }
+
       res.json({
         success: true,
         business_id: biz.id,
@@ -287,6 +352,8 @@ function createExcelMapperRouter({
         blocked_itc_count: blockedCount,
         maker_checker_status: 'ARTICLE_DRAFT',
         saved_mapping: Boolean(save_mapping && mapping),
+        monthly_invoices_count: newMonthlyCount,
+        overage_bill_created: overageBillCreated,
         invoices: insertedInvoices
       });
     } catch (err) {

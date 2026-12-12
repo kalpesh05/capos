@@ -39,6 +39,14 @@ export default function App() {
 
   const [reconData, setReconData] = useState(null);
   const [tallyStatus, setTallyStatus] = useState(null);
+  const [retainerModalBiz, setRetainerModalBiz] = useState(null);
+  const [retainerForm, setRetainerForm] = useState({
+    included_voucher_limit: 100,
+    overage_rate: 15,
+    monthly_retainer_fee: 3500,
+    notice_reply_fee: 2500,
+    gst_filing_fee: 1500
+  });
 
   const showToast = (message, type = 'info') => {
     setToast({ message, type });
@@ -126,6 +134,39 @@ export default function App() {
   const checkTally = async () => {
     const res = await authFetch('/tally/status');
     if (res.ok) setTallyStatus(await res.json());
+  };
+
+  const openRetainerConfig = async (biz) => {
+    setRetainerModalBiz(biz);
+    try {
+      const res = await authFetch(`/practice-billing/retainer/${biz.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.retainer) setRetainerForm(data.retainer);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const saveRetainerConfig = async (e) => {
+    e.preventDefault();
+    if (!retainerModalBiz) return;
+    try {
+      const res = await authFetch(`/practice-billing/retainer/${retainerModalBiz.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ retainer: retainerForm })
+      });
+      if (res.ok) {
+        setBusinesses((prev) =>
+          prev.map((b) => (b.id === retainerModalBiz.id ? { ...b, retainer_plan_json: retainerForm } : b))
+        );
+        showToast(`Saved retainer config for ${retainerModalBiz.name}`, 'success');
+        setRetainerModalBiz(null);
+      }
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   };
 
   const exportTallyXml = async (biz) => {
@@ -280,13 +321,29 @@ export default function App() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredBusinesses.map((b) => {
                       const alias = b.ingest_email_alias || `${(b.name || 'client').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)}@ingest.capos.in`;
+                      const plan = typeof b.retainer_plan_json === 'string' ? JSON.parse(b.retainer_plan_json || '{}') : (b.retainer_plan_json || {});
+                      const limit = Number(plan.included_voucher_limit || 100);
+                      const count = Number(b.monthly_invoices_count || 0);
+                      const isOver = count > limit;
                       return (
                         <tr key={b.id} className="hover:bg-slate-50">
                           <td className="px-4 py-3 font-semibold text-slate-900">{b.name}</td>
                           <td className="px-4 py-3 font-mono">{b.gstin || '—'}</td>
                           <td className="px-4 py-3 font-mono text-teal-700">{alias}</td>
-                          <td className="px-4 py-3">{b.monthly_invoices_count || 0} / 100</td>
+                          <td className="px-4 py-3">
+                            <span className={isOver ? 'font-bold text-rose-700' : ''}>
+                              {count} / {limit}
+                            </span>
+                            {isOver && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
+                                OVERAGE
+                              </span>
+                            )}
+                          </td>
                           <td className="px-4 py-3 text-right space-x-2">
+                            <button type="button" onClick={() => openRetainerConfig(b)} className="px-2.5 py-1 rounded bg-amber-50 text-amber-800 font-semibold">
+                              Retainer
+                            </button>
                             <button type="button" onClick={() => { setSelectedBusiness(b); setActiveView('gstr2b-recon'); loadRecon(b.id); }} className="px-2.5 py-1 rounded bg-teal-50 text-teal-800 font-semibold">
                               2B Recon
                             </button>
@@ -370,6 +427,63 @@ export default function App() {
           )}
         </div>
       </main>
+
+      {retainerModalBiz && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form onSubmit={saveRetainerConfig} className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 space-y-4 shadow-2xl text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-sm font-bold text-slate-900">Retainer Config — {retainerModalBiz.name}</h3>
+              <button type="button" onClick={() => setRetainerModalBiz(null)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Included Vouchers / Mo</label>
+                <input
+                  type="number"
+                  value={retainerForm.included_voucher_limit}
+                  onChange={(e) => setRetainerForm((p) => ({ ...p, included_voucher_limit: Number(e.target.value) }))}
+                  className="w-full rounded-lg border-slate-300 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Overage Rate (₹ / Voucher)</label>
+                <input
+                  type="number"
+                  value={retainerForm.overage_rate}
+                  onChange={(e) => setRetainerForm((p) => ({ ...p, overage_rate: Number(e.target.value) }))}
+                  className="w-full rounded-lg border-slate-300 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Monthly Retainer (₹)</label>
+                <input
+                  type="number"
+                  value={retainerForm.monthly_retainer_fee}
+                  onChange={(e) => setRetainerForm((p) => ({ ...p, monthly_retainer_fee: Number(e.target.value) }))}
+                  className="w-full rounded-lg border-slate-300 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-600 mb-1">Notice Copilot Fee (₹)</label>
+                <input
+                  type="number"
+                  value={retainerForm.notice_reply_fee}
+                  onChange={(e) => setRetainerForm((p) => ({ ...p, notice_reply_fee: Number(e.target.value) }))}
+                  className="w-full rounded-lg border-slate-300 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setRetainerModalBiz(null)} className="px-3 py-1.5 rounded-lg border border-slate-300 font-semibold">
+                Cancel
+              </button>
+              <button type="submit" className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold">
+                Save Retainer Plan
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

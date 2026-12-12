@@ -1,13 +1,13 @@
-# BillGuru AI — TallyPrime Desktop Bridge
+# CAP OS — TallyPrime Desktop Bridge
 
-This utility runs on the Chartered Accountant or business workstation to enable **zero-click, live sync** between BillGuru AI and TallyPrime without manually downloading and importing XML files.
+This utility runs on the Chartered Accountant or client workstation to enable **zero-click, live sync** between CAP OS and TallyPrime (Port 9000) without manually downloading and importing XML files.
 
 ---
 
 ## 30-Second Setup in TallyPrime
 
-1. Open **TallyPrime** on your computer.
-2. Press **F1 (Help)** $\rightarrow$ **Settings** $\rightarrow$ **Connectivity**.
+1. Open **TallyPrime** on your Windows PC.
+2. Press **F1 (Help)** -> **Settings** -> **Connectivity**.
 3. Under **Client/Server configuration**:
    * Set **TallyPrime acts as**: `Both` (or `Server`)
    * Set **Port**: `9000`
@@ -15,20 +15,20 @@ This utility runs on the Chartered Accountant or business workstation to enable 
 
 ---
 
-## Running the Bridge
+## 1-Click Windows Installation (Auto-Start on Login)
 
-### On Windows:
-Double-click `start-bridge.bat`.
+Right-click `install-windows.ps1` -> **Run with PowerShell** (or run from PowerShell):
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+```
+This configures `BILLGURU_API_URL` and `BILLGURU_TOKEN`, probes Port 9000, and registers a Windows logon Scheduled Task (`CAPOS_TallyPrime_Bridge`).
 
-### On macOS / Linux:
+### Build Standalone Windows `.exe` (Optional)
 ```bash
-node tally-bridge.js
+npm run build:win
+# Outputs dist/CAPOS-TallyBridge-Setup.exe
 ```
 
----
-
-## How It Works
-
-1. The bridge verifies that TallyPrime's local HTTP listener is active on `http://127.0.0.1:9000`.
-2. When the CA reviews and approves purchase bills in BillGuru AI (or clicks **"Push to Live Tally"**), verified vouchers with Party Ledgers, GST accounts, and roundoffs are posted directly into the open Tally company.
-3. Native **F9 Purchase Vouchers** appear inside Tally in under 2 seconds.
+### Manual Run (Windows / macOS / Linux)
+- **Windows:** Double-click `start-bridge.bat`.
+- **macOS / Linux:** `node tally-bridge.js`
