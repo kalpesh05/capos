@@ -64,7 +64,8 @@ const PORT = process.env.PORT || 5001;
 const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
 
 if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'billguru-super-secret-key-123')) {
-  console.error('🚨 [CRITICAL SECURITY WARNING] Using default or unconfigured JWT_SECRET in production! Configure a strong random JWT_SECRET in environment variables.');
+  console.error('🚨 [CRITICAL SECURITY FATAL] Refusing to start in production with default or missing JWT_SECRET.');
+  process.exit(1);
 }
 
 // Security Headers & Cross-Origin
@@ -6643,16 +6644,23 @@ async function checkTallyConnection(host = '127.0.0.1', port = 9000) {
 
 // Helper to generate certified TallyPrime XML for masters and vouchers (Purchase, Sales, Credit/Debit Note, Receipt)
 function generateTallyXml(vouchers = [], companyName = 'Company', settings = {}, clientLedgerMapping = {}) {
-  const defaultPurchaseLedger = clientLedgerMapping.purchase_ledger || settings.tally_purchase_ledger || 'Purchase Account';
-  const defaultSalesLedger = clientLedgerMapping.sales_ledger || 'Sales Account';
-  const defaultBankLedger = clientLedgerMapping.bank_ledger || 'HDFC Bank Current A/c';
-  const cgstLedger = clientLedgerMapping.cgst_ledger || settings.tally_cgst_ledger || 'Input CGST @ 9%';
-  const sgstLedger = clientLedgerMapping.sgst_ledger || settings.tally_sgst_ledger || 'Input SGST @ 9%';
-  const igstLedger = clientLedgerMapping.igst_ledger || settings.tally_igst_ledger || 'Input IGST @ 18%';
-  const outputCgstLedger = clientLedgerMapping.output_cgst_ledger || 'Output CGST @ 9%';
-  const outputSgstLedger = clientLedgerMapping.output_sgst_ledger || 'Output SGST @ 9%';
-  const outputIgstLedger = clientLedgerMapping.output_igst_ledger || 'Output IGST @ 18%';
-  const roundOffLedger = clientLedgerMapping.roundoff_ledger || settings.tally_roundoff_ledger || 'Round Off Account';
+  const escapeXml = (str) => String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+
+  const defaultPurchaseLedger = escapeXml(clientLedgerMapping.purchase_ledger || settings.tally_purchase_ledger || 'Purchase Account');
+  const defaultSalesLedger = escapeXml(clientLedgerMapping.sales_ledger || 'Sales Account');
+  const defaultBankLedger = escapeXml(clientLedgerMapping.bank_ledger || 'HDFC Bank Current A/c');
+  const cgstLedger = escapeXml(clientLedgerMapping.cgst_ledger || settings.tally_cgst_ledger || 'Input CGST @ 9%');
+  const sgstLedger = escapeXml(clientLedgerMapping.sgst_ledger || settings.tally_sgst_ledger || 'Input SGST @ 9%');
+  const igstLedger = escapeXml(clientLedgerMapping.igst_ledger || settings.tally_igst_ledger || 'Input IGST @ 18%');
+  const outputCgstLedger = escapeXml(clientLedgerMapping.output_cgst_ledger || 'Output CGST @ 9%');
+  const outputSgstLedger = escapeXml(clientLedgerMapping.output_sgst_ledger || 'Output SGST @ 9%');
+  const outputIgstLedger = escapeXml(clientLedgerMapping.output_igst_ledger || 'Output IGST @ 18%');
+  const roundOffLedger = escapeXml(clientLedgerMapping.roundoff_ledger || settings.tally_roundoff_ledger || 'Round Off Account');
 
   const VOUCHER_TYPE_MAP = {
     purchase: 'Purchase',
@@ -6672,10 +6680,10 @@ function generateTallyXml(vouchers = [], companyName = 'Company', settings = {},
       seenVendors.add(vName);
       vendorLedgers.push(`        <TALLYMESSAGE xmlns:UDF="TallyUDF">
           <LEDGER ACTION="Create">
-            <NAME>${vName.replace(/&/g, '&amp;')}</NAME>
+            <NAME>${escapeXml(vName)}</NAME>
             <PARENT>${isOutward ? 'Sundry Debtors' : 'Sundry Creditors'}</PARENT>
             <ISBILLWISEON>Yes</ISBILLWISEON>
-            ${inv.vendor_gstin ? `<PARTYGSTIN>${inv.vendor_gstin}</PARTYGSTIN>` : ''}
+            ${inv.vendor_gstin ? `<PARTYGSTIN>${escapeXml(inv.vendor_gstin)}</PARTYGSTIN>` : ''}
             <COUNTRYNAME>India</COUNTRYNAME>
           </LEDGER>
         </TALLYMESSAGE>`);
@@ -6685,7 +6693,7 @@ function generateTallyXml(vouchers = [], companyName = 'Company', settings = {},
   const voucherXmls = vouchers.map(inv => {
     const rawDate = String(inv.invoice_date || new Date().toISOString()).slice(0, 10);
     const dateStr = rawDate.replace(/-/g, '');
-    const vName = (inv.vendor_name || inv.party_name || 'Cash Vendor').replace(/&/g, '&amp;');
+    const vName = escapeXml(inv.vendor_name || inv.party_name || 'Cash Vendor');
     const rawVType = String(inv.voucher_type || (inv.direction === 'SALES_OUTWARD' ? 'sales' : 'purchase')).toLowerCase();
     const vchType = VOUCHER_TYPE_MAP[rawVType] || 'Purchase';
     const isSalesLike = vchType === 'Sales' || vchType === 'Debit Note';
@@ -6697,8 +6705,8 @@ function generateTallyXml(vouchers = [], companyName = 'Company', settings = {},
     const igst = parseFloat(inv.igst_amount) || 0;
     const roundOff = parseFloat(inv.round_off_amount) || 0;
     const total = parseFloat(inv.total_amount) || (taxable + cgst + sgst + igst + roundOff);
-    const invNo = (inv.invoice_number || `INV-${Date.now().toString().slice(-4)}`).replace(/&/g, '&amp;');
-    const mappedBaseLedger = (inv.expense_ledger_name || (isSalesLike ? defaultSalesLedger : defaultPurchaseLedger)).replace(/&/g, '&amp;');
+    const invNo = escapeXml(inv.invoice_number || `INV-${Date.now().toString().slice(-4)}`);
+    const mappedBaseLedger = escapeXml(inv.expense_ledger_name || (isSalesLike ? defaultSalesLedger : defaultPurchaseLedger));
 
     if (isReceipt) {
       return `        <TALLYMESSAGE xmlns:UDF="TallyUDF">
