@@ -2034,6 +2034,70 @@ it('should consolidate multi-GSTIN entities by PAN, reconcile GSTR-8 TCS, and bu
   assert.ok(csvRes.text.includes('Jul 2026,072026,420000'));
 });
 
+console.log('\n📦 Section 28: Partner Governance — SA 230 Audit Logs & Firm Team Access');
+
+it('should list SA 230 audit logs and enforce Partner-only team member management', async () => {
+  const createGovernanceRouter = require('./routes/governance');
+  const localMockDb = {
+    users: [
+      { id: 2, name: 'CA Rajesh Shah', email: 'rajesh@shah.com', role: 'partner_ca', password_plain: 'secret', status: 'active' },
+      { id: 3, name: 'Karan Dave', email: 'karan@shah.com', role: 'article_assistant', password_plain: 'secret2', status: 'active' }
+    ],
+    audit_logs: [
+      { id: 1, user_name: 'CA Rajesh Shah', user_role: 'partner_ca', action_type: 'MAKER_CHECKER_PARTNER_APPROVED_LOCKED', description: 'Approved 5 vouchers', created_at: new Date().toISOString() }
+    ]
+  };
+
+  const makeAuth = (role) => (req, _res, next) => {
+    req.user = { id: role === 'partner_ca' ? 2 : 3, name: 'Test User', role, organization: 'Shah & Associates' };
+    req.role = role;
+    next();
+  };
+
+  const dispatch = async (role, method, path, body = {}) => {
+    const router = createGovernanceRouter({
+      getDbPool: () => null,
+      getIsDbMockMode: () => true,
+      mockDb: localMockDb,
+      authenticateToken: makeAuth(role),
+      logCaAuditAction: async () => {}
+    });
+    let statusCode = 200;
+    let payload = null;
+    const req = { method: method.toUpperCase(), url: path, path, headers: {}, body, query: {}, params: {} };
+    await new Promise((resolve, reject) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        json(data) { payload = data; resolve(); return this; }
+      };
+      router.handle(req, res, (err) => (err ? reject(err) : resolve()));
+    });
+    return { status: statusCode, body: payload };
+  };
+
+  // Audit logs & team list never leak password_plain
+  const aRes = await dispatch('partner_ca', 'get', '/audit-logs');
+  assert.strictEqual(aRes.status, 200);
+  assert.strictEqual(aRes.body.count, 1);
+
+  const tRes = await dispatch('article_assistant', 'get', '/team');
+  assert.strictEqual(tRes.status, 200);
+  assert.strictEqual(tRes.body.members[0].password_plain, undefined);
+
+  // Article cannot add team members
+  const artAdd = await dispatch('article_assistant', 'post', '/team', { name: 'New', email: 'new@shah.com' });
+  assert.strictEqual(artAdd.status, 403);
+
+  // Partner can add & suspend team members
+  const ptrAdd = await dispatch('partner_ca', 'post', '/team', { name: 'Meera Joshi', email: 'meera@shah.com', role: 'senior_manager' });
+  assert.strictEqual(ptrAdd.status, 201);
+  assert.strictEqual(ptrAdd.body.member.role, 'senior_manager');
+
+  const susRes = await dispatch('partner_ca', 'patch', `/team/${ptrAdd.body.member.id}/status`, { status: 'suspended' });
+  assert.strictEqual(susRes.status, 200);
+  assert.strictEqual(susRes.body.member.status, 'suspended');
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);

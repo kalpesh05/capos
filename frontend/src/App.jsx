@@ -9,6 +9,9 @@ const ExcelAutoMapperView = lazy(() => import('./ExcelAutoMapperView'));
 const TallySyncAndMappingView = lazy(() => import('./TallySyncAndMappingView'));
 const Gstr2bImsView = lazy(() => import('./Gstr2bImsView'));
 const AnnualAndTcsView = lazy(() => import('./AnnualAndTcsView'));
+const PartnerGovernanceView = lazy(() => import('./PartnerGovernanceView'));
+const NoticeCopilotContainer = lazy(() => import('./ComplianceContainers').then((m) => ({ default: m.NoticeCopilotContainer })));
+const Rule37TrackerContainer = lazy(() => import('./ComplianceContainers').then((m) => ({ default: m.Rule37TrackerContainer })));
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
@@ -19,9 +22,12 @@ const NAV_ITEMS = [
   { id: 'master-register', label: 'Master Inward Register', icon: 'table_chart' },
   { id: 'bank-statements', label: 'Bank Statement AI', icon: 'account_balance' },
   { id: 'gstr2b-recon', label: 'GSTR-2B / IMS Recon', icon: 'compare_arrows' },
+  { id: 'rule37-43bh', label: 'Rule 37 & 43B(h) MSME', icon: 'schedule' },
+  { id: 'notices', label: 'Notice Copilot (ASMT-10)', icon: 'gavel' },
   { id: 'annual-tcs', label: 'GSTR-9/9C & E-Com TCS', icon: 'assessment' },
   { id: 'practice-billing', label: 'Practice Billing & 194J', icon: 'payments' },
   { id: 'tally-sync', label: 'TallyPrime Sync & Mapping', icon: 'sync' },
+  { id: 'governance', label: 'Partner Governance & SA 230', icon: 'verified_user' },
 ];
 
 export default function App() {
@@ -490,6 +496,41 @@ export default function App() {
             <Suspense fallback={<div className="text-xs text-slate-400">Loading GSTR-9/9C &amp; E-Com TCS...</div>}>
               <AnnualAndTcsView
                 selectedBusiness={selectedBusiness}
+                authFetch={authFetch}
+                showToast={showToast}
+              />
+            </Suspense>
+          )}
+
+          {activeView === 'rule37-43bh' && (
+            <Suspense fallback={<div className="text-xs text-slate-400">Loading Rule 37 &amp; 43B(h) Tracker...</div>}>
+              <Rule37TrackerContainer
+                selectedBusiness={selectedBusiness}
+                businesses={businesses}
+                authFetch={authFetch}
+                showToast={showToast}
+                onSwitchToGstr2b={() => setActiveView('gstr2b-recon')}
+              />
+            </Suspense>
+          )}
+
+          {activeView === 'notices' && (
+            <Suspense fallback={<div className="text-xs text-slate-400">Loading Notice Copilot...</div>}>
+              <NoticeCopilotContainer
+                selectedBusiness={selectedBusiness}
+                businesses={businesses}
+                user={user}
+                authFetch={authFetch}
+                showToast={showToast}
+              />
+            </Suspense>
+          )}
+
+          {activeView === 'governance' && (
+            <Suspense fallback={<div className="text-xs text-slate-400">Loading Partner Governance &amp; SA 230...</div>}>
+              <PartnerGovernanceView
+                businesses={businesses}
+                user={user}
                 authFetch={authFetch}
                 showToast={showToast}
               />

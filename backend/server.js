@@ -44,6 +44,7 @@ const createExcelMapperRouter = require('./routes/excelMapper');
 const createGspImsRouter = require('./routes/gspIms');
 const createStaffTimerRouter = require('./routes/staffTimer');
 const createV2ComplianceRouter = require('./routes/v2Compliance');
+const createGovernanceRouter = require('./routes/governance');
 const inventoryBrain = null;
 const {
   evaluateSection175Eligibility,
@@ -6984,6 +6985,15 @@ app.use('/api/v2', createV2ComplianceRouter({
   mockDb,
   authenticateToken,
   canAccessBusiness
+}));
+
+// Partner Governance, SA 230 Audit Trail & Firm Team Router
+app.use('/api/governance', createGovernanceRouter({
+  getDbPool: () => dbPool,
+  getIsDbMockMode: () => isDbMockMode,
+  mockDb,
+  authenticateToken,
+  logCaAuditAction
 }));
 
 // 4D. GET Complete ICAI SA 230 Audit Documentation Package Export
