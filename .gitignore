@@ -30,3 +30,7 @@ yarn-error.log*
 .DS_Store?
 ehthumbs.db
 Thumbs.db
+
+# Local Agent Skills (never commit)
+.agents/
+skills-lock.json

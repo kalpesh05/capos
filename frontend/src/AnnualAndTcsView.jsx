@@ -104,8 +104,8 @@ export default function AnnualAndTcsView({ selectedBusiness, authFetch, showToas
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`px-3 py-1.5 rounded-lg font-semibold ${
-                tab === id ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'
+              className={`min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg font-semibold ${
+                tab === id ? 'bg-brand text-white' : 'bg-slate-100 text-slate-700'
               }`}
             >
               {label}
@@ -219,7 +219,7 @@ export default function AnnualAndTcsView({ selectedBusiness, authFetch, showToas
                 type="button"
                 disabled={loading}
                 onClick={runTcsReconcile}
-                className="w-full py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold"
+                className="w-full min-h-[44px] md:min-h-0 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white font-bold"
               >
                 Reconcile GSTR-8 TCS vs Books
               </button>

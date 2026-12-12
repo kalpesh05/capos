@@ -16,9 +16,34 @@
   direction: ltr;
 }
 
+:root {
+  --color-primary: #0B4F44;
+  --color-primary-hover: #083B33;
+  --color-primary-subtle: #E6F2EF;
+  --color-accent-dark: #2DD4BF;
+  --color-canvas: #F6F7F5;
+  --color-surface: #FFFFFF;
+  --color-sidebar: #0F172A;
+  --color-border: #D5DDD9;
+  --color-ink-primary: #182226;
+  --color-ink-muted: #475559;
+  --color-safe: #15693B;
+  --color-warn: #9A5B00;
+  --color-danger: #B42318;
+  --color-info: #1D4ED8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 body {
-  background-color: #F6F7F5;
-  color: #182226;
+  background-color: var(--color-canvas);
+  color: var(--color-ink-primary);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   font-size: 16px;
   line-height: 1.5;

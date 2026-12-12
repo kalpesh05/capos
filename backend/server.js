@@ -505,6 +505,7 @@ const mockDb = {
   ],
   gstr2b_records: [
     {
+      id: 1,
       business_id: 1,
       filing_period: '072026',
       supplier_gstin: '24SHRMA1234A1Z9',
@@ -519,6 +520,7 @@ const mockDb = {
       itc_availability: 'Y'
     },
     {
+      id: 2,
       business_id: 1,
       filing_period: '072026',
       supplier_gstin: '24PARLE1111P1Z8',
@@ -533,6 +535,7 @@ const mockDb = {
       itc_availability: 'Y'
     },
     {
+      id: 3,
       business_id: 1,
       filing_period: '072026',
       supplier_gstin: '24TATAS2222T1Z3',

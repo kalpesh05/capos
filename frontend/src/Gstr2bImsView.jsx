@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 
 export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }) {
   const [filingPeriod, setFilingPeriod] = useState('072026');
+  const [periodError, setPeriodError] = useState('');
   const [imsData, setImsData] = useState(null);
   const [vault, setVault] = useState(null);
   const [showVaultForm, setShowVaultForm] = useState(false);
@@ -159,6 +160,12 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
 
   const handleSyncClient = async () => {
     if (!selectedBusiness?.id) return;
+    if (!/^(0[1-9]|1[0-2])\d{4}$/.test(filingPeriod.trim())) {
+      setPeriodError('Enter valid MMYYYY period (e.g. 072026)');
+      showToast?.('Enter a valid MMYYYY filing period before syncing', 'error');
+      return;
+    }
+    setPeriodError('');
     try {
       const res = await authFetch(`/gsp/poll-client/${selectedBusiness.id}`, {
         method: 'POST',
@@ -290,32 +297,48 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
               GSTR-3B: <span className="font-mono text-teal-700">{vault?.gstr3b_last_filed || 'Not polled yet'}</span>
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={filingPeriod}
-              onChange={(e) => setFilingPeriod(e.target.value)}
-              className="w-24 rounded-lg border-slate-300 text-xs font-mono"
-              placeholder="MMYYYY"
-            />
+          <div className="flex flex-wrap items-end gap-2">
+            <div>
+              <label htmlFor="ims-period-input" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                Period (MMYYYY)
+              </label>
+              <input
+                id="ims-period-input"
+                type="text"
+                value={filingPeriod}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFilingPeriod(val);
+                  if (periodError && /^(0[1-9]|1[0-2])\d{4}$/.test(val.trim())) {
+                    setPeriodError('');
+                    showToast?.(null);
+                  }
+                }}
+                className={`w-28 min-h-[44px] md:min-h-0 rounded-lg text-xs font-mono ${
+                  periodError ? 'border-rose-500 ring-1 ring-rose-500' : 'border-slate-300'
+                }`}
+                placeholder="MMYYYY"
+              />
+              {periodError && <div className="text-[11px] text-rose-700 font-semibold mt-1">{periodError}</div>}
+            </div>
             <button
               type="button"
               onClick={() => setShowVaultForm((v) => !v)}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               {showVaultForm ? 'Close Vault' : 'AES-256 GSP Vault'}
             </button>
             <button
               type="button"
               onClick={handleSyncClient}
-              className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold"
+              className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold transition-colors"
             >
               Sync Client via GSP
             </button>
             <button
               type="button"
               onClick={openBatchNudgeModal}
-              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
+              className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
             >
               Send All Batch Nudges ({imsData?.summary?.missing_in_2b_count || 0})
             </button>
@@ -323,7 +346,7 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
               type="button"
               disabled={pollingAll}
               onClick={handleOvernightPollAll}
-              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:bg-slate-700 disabled:text-slate-300"
             >
               {pollingAll ? 'Polling All...' : 'Run Overnight Poll (All Clients)'}
             </button>
@@ -453,7 +476,7 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
               type="button"
               disabled={selectedIds.size === 0}
               onClick={() => runImsBulkAction('ACCEPTED')}
-              className="px-2.5 py-1 rounded-lg bg-teal-600 text-white font-semibold disabled:opacity-40"
+              className="min-h-[44px] md:min-h-0 px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-semibold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
             >
               Accept (A)
             </button>
@@ -461,7 +484,7 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
               type="button"
               disabled={selectedIds.size === 0}
               onClick={() => runImsBulkAction('REJECTED')}
-              className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold disabled:opacity-40"
+              className="min-h-[44px] md:min-h-0 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
             >
               Reject (R)
             </button>
@@ -469,20 +492,20 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
               type="button"
               disabled={selectedIds.size === 0}
               onClick={() => runImsBulkAction('PENDING')}
-              className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-40"
+              className="min-h-[44px] md:min-h-0 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
             >
               Keep Pending (P)
             </button>
           </div>
         </div>
 
-        <div className="px-4 py-2 border-b border-slate-100 flex items-center gap-2 text-xs">
+        <div className="px-4 py-2 border-b border-slate-100 flex flex-wrap items-center gap-2 text-xs">
           {['ALL', 'MATCHED', 'AMOUNT_MISMATCH', 'MISSING_IN_BOOKS'].map((b) => (
             <button
               key={b}
               type="button"
               onClick={() => setFilterBucket(b)}
-              className={`px-2.5 py-1 rounded-lg font-semibold ${
+              className={`min-h-[44px] md:min-h-0 px-2.5 py-1 rounded-lg font-semibold ${
                 filterBucket === b ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'
               }`}
             >
@@ -491,7 +514,61 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
           ))}
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (390px) */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {loading ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-500">Loading IMS Queue...</div>
+          ) : filteredItems.length === 0 ? (
+            <div className="px-4 py-8 text-center text-xs text-slate-500">
+              No GSTR-2B / IMS records for this period. Click &ldquo;Sync Client via GSP&rdquo;.
+            </div>
+          ) : (
+            filteredItems.map((item, idx) => (
+              <div
+                key={`mob-${item.id || 'ims'}-${item.invoice_number || idx}-${idx}`}
+                className={`p-4 space-y-2 ${selectedIds.has(item.id) ? 'bg-teal-50/40' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <label className="flex items-center gap-2.5 min-h-[44px] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(item.id)}
+                      onChange={() => toggleSelect(item.id)}
+                      className="h-5 w-5 rounded border-slate-300 text-teal-600"
+                    />
+                    <div>
+                      <div className="font-mono font-bold text-sm text-slate-900">{item.invoice_number}</div>
+                      <div className="text-xs text-slate-500">{item.invoice_date}</div>
+                    </div>
+                  </label>
+                  <div className="font-mono font-bold text-sm text-slate-900">
+                    ₹{Number(item.total_amount || item.invoice_value || 0).toLocaleString('en-IN')}
+                  </div>
+                </div>
+                <div className="text-xs font-semibold text-slate-800">{item.vendor_name || item.supplier_name || 'Vendor'}</div>
+                <div className="text-xs font-mono text-slate-500">{item.vendor_gstin || item.supplier_gstin}</div>
+                <div className="flex items-center gap-2 pt-1">
+                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                    item.recon_status === 'MATCHED' ? 'bg-emerald-100 text-emerald-800' :
+                    item.recon_status === 'AMOUNT_MISMATCH' ? 'bg-rose-100 text-rose-800' :
+                    'bg-blue-100 text-blue-800'
+                  }`}>
+                    {item.recon_status}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                    item.ims_action === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-800' :
+                    item.ims_action === 'REJECTED' ? 'bg-rose-100 text-rose-800' :
+                    'bg-amber-100 text-amber-800'
+                  }`}>
+                    {item.ims_action || 'PENDING'}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 text-slate-500 uppercase">
               <tr>

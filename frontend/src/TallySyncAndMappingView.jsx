@@ -191,7 +191,7 @@ export default function TallySyncAndMappingView({
               type="button"
               disabled={pushing}
               onClick={() => handlePushOrExport('push', false)}
-              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50"
             >
               Push Approved Vouchers to Port 9000
             </button>
@@ -253,7 +253,7 @@ export default function TallySyncAndMappingView({
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Save Ledger Mapping'}
             </button>

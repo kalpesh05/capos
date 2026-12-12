@@ -116,8 +116,8 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`px-3 py-1.5 rounded-lg font-semibold ${
-                tab === id ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'
+              className={`min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg font-semibold ${
+                tab === id ? 'bg-brand text-white' : 'bg-slate-100 text-slate-700'
               }`}
             >
               {label}
@@ -378,13 +378,13 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
                 <option value="senior_manager">Senior / Audit Manager</option>
                 <option value="partner_ca">CA Partner (Approver)</option>
               </select>
-              <button type="submit" className="rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold px-3 py-2">
+              <button type="submit" className="min-h-[44px] md:min-h-0 rounded-lg bg-brand hover:bg-brand-hover text-white font-bold px-3 py-2">
                 + Add Staff Member
               </button>
             </form>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-500 uppercase">
                 <tr>

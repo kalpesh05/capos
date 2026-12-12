@@ -70,18 +70,18 @@ export default function TdsAndCalendarView({ selectedBusiness, authFetch, showTo
             Track 194C/194J/194H/194I/192 deductions, Challan 281 deposits &amp; GST/TDS/ROC deadlines.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <button
             type="button"
             onClick={() => setTab('tds')}
-            className={`px-3 py-1.5 rounded-lg font-semibold ${tab === 'tds' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'}`}
+            className={`min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg font-semibold ${tab === 'tds' ? 'bg-brand text-white' : 'bg-slate-100 text-slate-700'}`}
           >
             Client TDS Register ({tdsData?.summary?.count || 0})
           </button>
           <button
             type="button"
             onClick={() => setTab('calendar')}
-            className={`px-3 py-1.5 rounded-lg font-semibold ${tab === 'calendar' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'}`}
+            className={`min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg font-semibold ${tab === 'calendar' ? 'bg-brand text-white' : 'bg-slate-100 text-slate-700'}`}
           >
             Statutory Due-Date Calendar ({deadlines.length})
           </button>
@@ -140,12 +140,12 @@ export default function TdsAndCalendarView({ selectedBusiness, authFetch, showTo
               onChange={(e) => setForm((p) => ({ ...p, gross_amount: e.target.value }))}
               className="rounded-lg border-slate-300 text-xs"
             />
-            <button type="submit" className="rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold px-3 py-2">
+            <button type="submit" className="min-h-[44px] md:min-h-0 rounded-lg bg-brand hover:bg-brand-hover text-white font-bold px-3 py-2">
               + Record TDS Entry
             </button>
           </form>
 
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-500 uppercase">
                 <tr>
@@ -197,7 +197,7 @@ export default function TdsAndCalendarView({ selectedBusiness, authFetch, showTo
       )}
 
       {tab === 'calendar' && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 text-slate-500 uppercase">
               <tr>

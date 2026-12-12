@@ -681,7 +681,7 @@ export default function MasterBillRegisterView({
       </header>
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex-1 flex flex-col gap-6">
+      <div className="w-full py-4 flex-1 flex flex-col gap-6">
 
         {/* 1. Institutional KPI Metric Strip */}
         <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
@@ -917,7 +917,7 @@ export default function MasterBillRegisterView({
                 type="button"
                 disabled={bulkBusy || selectedIds.size === 0}
                 onClick={() => handleMakerCheckerBulk('SENIOR_REVIEWED', false)}
-                className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold disabled:opacity-40"
+                className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
               >
                 Mark Senior Reviewed
               </button>
@@ -926,7 +926,7 @@ export default function MasterBillRegisterView({
                   type="button"
                   disabled={bulkBusy || selectedIds.size === 0}
                   onClick={() => handleMakerCheckerBulk('PARTNER_APPROVED_LOCKED', false)}
-                  className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold disabled:opacity-40"
+                  className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
                 >
                   Partner Approve &amp; Lock (A)
                 </button>
@@ -935,7 +935,7 @@ export default function MasterBillRegisterView({
                 type="button"
                 disabled={bulkBusy || selectedIds.size === 0}
                 onClick={() => handleMakerCheckerBulk(null, true)}
-                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold disabled:opacity-40"
+                className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
               >
                 Flag Sec 17(5) (B)
               </button>
@@ -958,14 +958,14 @@ export default function MasterBillRegisterView({
                       className="rounded border-slate-300 text-teal-600"
                     />
                   </th>
-                  <th className="py-3 px-3">Invoice Details</th>
-                  <th className="py-3 px-4">Vendor & Legal GSTIN</th>
-                  <th className="py-3 px-3 text-center">Pages / Items</th>
-                  <th className="py-3 px-3 text-right">Taxable Base</th>
-                  <th className="py-3 px-3 text-right">GST Total</th>
-                  <th className="py-3 px-4 text-right">Grand Total</th>
-                  <th className="py-3 px-3 text-center">Status & Audit</th>
-                  <th className="py-3 px-3 text-center">Action</th>
+                  <th className="py-3 px-2">Invoice Details</th>
+                  <th className="py-3 px-2">Vendor & Legal GSTIN</th>
+                  <th className="py-3 px-2 text-center">Pages / Items</th>
+                  <th className="py-3 px-2 text-right">Taxable Base</th>
+                  <th className="py-3 px-2 text-right">GST Total</th>
+                  <th className="py-3 px-2 text-right">Grand Total</th>
+                  <th className="py-3 px-2 text-center">Status & Audit</th>
+                  <th className="py-3 px-2 text-center sticky right-0 bg-slate-50 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1038,7 +1038,7 @@ export default function MasterBillRegisterView({
                           </td>
 
                           {/* Invoice # & Date */}
-                          <td className="py-3.5 px-3">
+                          <td className="py-3 px-2">
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono font-bold text-slate-900">{inv.invoice_number || `INV-${inv.id}`}</span>
                               <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
@@ -1049,8 +1049,8 @@ export default function MasterBillRegisterView({
                           </td>
 
                           {/* Vendor Name & GSTIN */}
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold text-slate-900 truncate max-w-[200px]" title={inv.vendor_name}>
+                          <td className="py-3 px-2">
+                            <div className="font-semibold text-slate-900 truncate max-w-[140px]" title={inv.vendor_name}>
                               {inv.vendor_name || 'Cash Supplier'}
                             </div>
                             <div className="flex items-center gap-1.5 mt-0.5">
@@ -1062,7 +1062,7 @@ export default function MasterBillRegisterView({
                           </td>
 
                           {/* Pages & Item Counts */}
-                          <td className="py-3.5 px-3 text-center">
+                          <td className="py-3 px-2 text-center">
                             {isMultiPage ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 <span className="material-symbols-outlined text-[13px]">filter_none</span>
@@ -1076,22 +1076,22 @@ export default function MasterBillRegisterView({
                           </td>
 
                           {/* Taxable Base */}
-                          <td className="py-3.5 px-3 text-right font-mono text-slate-700">
+                          <td className="py-3 px-2 text-right font-mono text-slate-700">
                             ₹{(parseFloat(inv.taxable_amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
 
                           {/* GST Tax Total */}
-                          <td className="py-3.5 px-3 text-right font-mono text-slate-700">
+                          <td className="py-3 px-2 text-right font-mono text-slate-700">
                             ₹{totalTax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
 
                           {/* Grand Total */}
-                          <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900">
+                          <td className="py-3 px-2 text-right font-mono font-bold text-slate-900">
                             ₹{(parseFloat(inv.total_amount) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
 
                           {/* Status & User Corrected Badges */}
-                          <td className="py-3.5 px-3 text-center">
+                          <td className="py-3 px-2 text-center">
                             <div className="flex flex-col items-center gap-1">
                               {inv.is_user_corrected ? (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200" title="User adjusted items in grid">
@@ -1124,10 +1124,11 @@ export default function MasterBillRegisterView({
                           </td>
 
                           {/* Actions */}
-                          <td className="py-3.5 px-3 text-center">
+                          <td className="py-3.5 px-2.5 text-center sticky right-0 bg-white group-hover:bg-slate-50 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.06)]">
                             <button
+                              type="button"
                               onClick={() => openInvoiceDrawer(inv)}
-                              className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-semibold rounded-md text-[11px] border border-slate-200 transition-colors shadow-2xs flex items-center gap-1 mx-auto"
+                              className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 font-semibold rounded-md text-[11px] border border-slate-200 transition-colors shadow-2xs flex items-center gap-1 mx-auto whitespace-nowrap"
                             >
                               <span className="material-symbols-outlined text-[14px]">grid_on</span>
                               <span>Inspect Grid</span>
@@ -1218,7 +1219,7 @@ export default function MasterBillRegisterView({
             </table>
           </div>
         </section>
-      </main>
+      </div>
 
       {/* 4. Split-Screen Inspection & Excel-like Grid Drawer */}
       {selectedInvoice && (

@@ -16,20 +16,35 @@ const Rule37TrackerContainer = lazy(() => import('./ComplianceContainers').then(
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
 
-const NAV_ITEMS = [
-  { id: 'client-hub', label: 'Multi-GSTIN Client Hub', icon: 'domain' },
-  { id: 'excel-mapper', label: 'Messy Excel Auto-Mapper', icon: 'table_view' },
-  { id: 'portal-upload', label: 'Bulk Upload & Auto-Sort', icon: 'cloud_upload' },
-  { id: 'master-register', label: 'Master Inward Register', icon: 'table_chart' },
-  { id: 'bank-statements', label: 'Bank Statement AI', icon: 'account_balance' },
-  { id: 'gstr2b-recon', label: 'GSTR-2B / IMS Recon', icon: 'compare_arrows' },
-  { id: 'rule37-43bh', label: 'Rule 37 & 43B(h) MSME', icon: 'schedule' },
-  { id: 'notices', label: 'Notice Copilot (ASMT-10)', icon: 'gavel' },
-  { id: 'annual-tcs', label: 'GSTR-9/9C & E-Com TCS', icon: 'assessment' },
-  { id: 'tds-calendar', label: 'Client TDS & Due Dates', icon: 'event_note' },
-  { id: 'practice-billing', label: 'Practice Billing & 194J', icon: 'payments' },
-  { id: 'tally-sync', label: 'TallyPrime Sync & Mapping', icon: 'sync' },
-  { id: 'governance', label: 'Partner Governance & SA 230', icon: 'verified_user' },
+const NAV_GROUPS = [
+  {
+    title: 'Clients & Ingest',
+    items: [
+      { id: 'client-hub', label: 'Multi-GSTIN Client Hub', icon: 'domain' },
+      { id: 'excel-mapper', label: 'Messy Excel Auto-Mapper', icon: 'table_view' },
+      { id: 'portal-upload', label: 'Bulk Upload & Auto-Sort', icon: 'cloud_upload' },
+      { id: 'master-register', label: 'Master Inward Register', icon: 'table_chart' },
+      { id: 'bank-statements', label: 'Bank Statement AI', icon: 'account_balance' },
+    ],
+  },
+  {
+    title: 'GST & Compliance',
+    items: [
+      { id: 'gstr2b-recon', label: 'GSTR-2B / IMS Recon', icon: 'compare_arrows' },
+      { id: 'rule37-43bh', label: 'Rule 37 & 43B(h) MSME', icon: 'schedule' },
+      { id: 'notices', label: 'Notice Copilot (ASMT-10)', icon: 'gavel' },
+      { id: 'annual-tcs', label: 'GSTR-9/9C & E-Com TCS', icon: 'assessment' },
+      { id: 'tds-calendar', label: 'Client TDS & Due Dates', icon: 'event_note' },
+    ],
+  },
+  {
+    title: 'Practice & Tally',
+    items: [
+      { id: 'practice-billing', label: 'Practice Billing & 194J', icon: 'payments' },
+      { id: 'tally-sync', label: 'TallyPrime Sync & Mapping', icon: 'sync' },
+      { id: 'governance', label: 'Partner Governance & SA 230', icon: 'verified_user' },
+    ],
+  },
 ];
 
 export default function App() {
@@ -39,9 +54,12 @@ export default function App() {
   });
   const [email, setEmail] = useState('rajesh@shah.com');
   const [password, setPassword] = useState('rajesh123');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginHelp, setLoginHelp] = useState('');
   const [loginError, setLoginError] = useState('');
 
   const [activeView, setActiveView] = useState('client-hub');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [businesses, setBusinesses] = useState([]);
   const [selectedBusiness, setSelectedBusiness] = useState(null);
   const [clientSearch, setClientSearch] = useState('');
@@ -61,6 +79,10 @@ export default function App() {
   const [timerElapsedSec, setTimerElapsedSec] = useState(0);
 
   const showToast = (message, type = 'info') => {
+    if (!message) {
+      setToast(null);
+      return;
+    }
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
@@ -265,12 +287,52 @@ export default function App() {
             <input value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
           </div>
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Password</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            <label className="block text-xs text-slate-300 mb-1">Password</label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 pr-16 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-xs font-semibold text-teal-300 hover:text-teal-200"
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
           </div>
-          <button type="submit" className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 font-semibold text-sm text-white">
+          <button type="submit" className="w-full min-h-[44px] py-2.5 rounded-xl bg-brand hover:bg-brand-hover font-semibold text-sm text-white transition-colors">
             Sign In to CAP OS
           </button>
+          <div className="flex items-center justify-between text-xs pt-1">
+            <button
+              type="button"
+              onClick={() => setLoginHelp(loginHelp === 'forgot' ? '' : 'forgot')}
+              className="text-slate-300 hover:text-teal-300 underline-offset-2 hover:underline py-1"
+            >
+              Forgot Password?
+            </button>
+            <button
+              type="button"
+              onClick={() => setLoginHelp(loginHelp === 'access' ? '' : 'access')}
+              className="text-teal-300 hover:text-teal-200 font-semibold py-1"
+            >
+              Request Firm Access
+            </button>
+          </div>
+          {loginHelp === 'forgot' && (
+            <div className="text-xs bg-slate-950 border border-slate-700 text-slate-300 p-3 rounded-lg">
+              Ask your CA Firm Partner to reset your article/staff password in <strong className="text-white">Partner Governance &amp; SA 230</strong>, or email <span className="font-mono text-teal-300">support@capos.in</span>.
+            </div>
+          )}
+          {loginHelp === 'access' && (
+            <div className="text-xs bg-slate-950 border border-slate-700 text-slate-300 p-3 rounded-lg">
+              CAP OS is invite-only for ICAI-registered CA firms. Partners can onboard at <span className="font-mono text-teal-300">onboarding@capos.in</span> with their FRN.
+            </div>
+          )}
         </form>
       </div>
     );
@@ -283,39 +345,96 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
-      {/* Sidebar */}
-      <aside className="w-full md:w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0">
-        <div className="p-4 border-b border-slate-800">
-          <div className="text-xs font-bold uppercase tracking-widest text-teal-400">CAP OS</div>
-          <div className="font-bold text-sm truncate mt-0.5">{user?.organization || user?.firm_name || 'CA Practice Desk'}</div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            {user?.name} · <span className="text-teal-300 font-semibold">{user?.role || 'partner_ca'}</span>
+    <div className="min-h-screen bg-canvas text-ink-primary flex flex-col md:flex-row">
+      {/* Mobile Sticky Top Bar */}
+      <div className="md:hidden sticky top-0 z-30 bg-slate-900 text-slate-100 px-3 h-14 flex items-center justify-between border-b border-slate-800">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            aria-label="Open navigation menu"
+            onClick={() => setMobileNavOpen(true)}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-100"
+          >
+            <span className="material-symbols-outlined text-[22px]">menu</span>
+          </button>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-widest text-teal-400 leading-none">CAP OS</div>
+            <div className="text-xs font-semibold truncate mt-0.5">{user?.organization || user?.firm_name || 'CA Practice Desk'}</div>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="min-h-[44px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 shrink-0"
+        >
+          Sign Out
+        </button>
+      </div>
 
-        <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveView(item.id);
-                if (item.id === 'gstr2b-recon' && selectedBusiness) loadRecon(selectedBusiness.id);
-                if (item.id === 'tally-sync') checkTally();
-              }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-left transition-colors ${
-                activeView === item.id ? 'bg-teal-600 text-white' : 'text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
-              <span>{item.label}</span>
-            </button>
+      {/* Mobile Drawer Backdrop */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/60 md:hidden"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Sidebar (Slide-over Drawer on Mobile, Persistent Rail on Desktop) */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-100 flex flex-col shrink-0 transition-transform duration-150 md:static md:w-64 md:translate-x-0 ${
+          mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="p-4 border-b border-slate-800 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-bold uppercase tracking-widest text-teal-400">CAP OS</div>
+            <div className="font-bold text-sm truncate mt-0.5">{user?.organization || user?.firm_name || 'CA Practice Desk'}</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              {user?.name} · <span className="text-teal-300 font-semibold">{user?.role || 'partner_ca'}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileNavOpen(false)}
+            className="md:hidden min-h-[44px] min-w-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-lg hover:bg-slate-800 text-slate-300"
+          >
+            <span className="material-symbols-outlined text-[20px]">close</span>
+          </button>
+        </div>
+
+        <nav className="flex-1 p-2 space-y-3 overflow-y-auto">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title} className="space-y-1">
+              <div className="px-3 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {group.title}
+              </div>
+              {group.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveView(item.id);
+                    setToast(null);
+                    setMobileNavOpen(false);
+                    if (item.id === 'gstr2b-recon' && selectedBusiness) loadRecon(selectedBusiness.id);
+                    if (item.id === 'tally-sync') checkTally();
+                  }}
+                  className={`w-full min-h-[44px] md:min-h-0 flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-left transition-colors ${
+                    activeView === item.id ? 'bg-brand text-white' : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[18px]">{item.icon}</span>
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
 
         <div className="p-3 border-t border-slate-800">
-          <button type="button" onClick={handleLogout} className="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">
+          <button type="button" onClick={handleLogout} className="w-full min-h-[44px] md:min-h-0 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">
             Sign Out
           </button>
         </div>
@@ -333,7 +452,8 @@ export default function App() {
                 setSelectedBusiness(biz || null);
                 if (activeView === 'gstr2b-recon' && biz) loadRecon(biz.id);
               }}
-              className="rounded-lg border-slate-300 text-xs font-semibold"
+              style={{ backgroundImage: 'none' }}
+              className="rounded-lg border-slate-300 text-xs font-semibold pr-3"
             >
               {businesses.map((b) => (
                 <option key={b.id} value={b.id}>{b.name} ({b.gstin || 'No GSTIN'})</option>
@@ -384,7 +504,69 @@ export default function App() {
                   <p className="text-xs text-slate-500">1-click switch across client GSTINs, Email Dropzones &amp; Retainer limits</p>
                 </div>
               </div>
-              <div className="overflow-x-auto">
+              {/* Mobile Card List (390px) */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {filteredBusinesses.length === 0 ? (
+                  <div className="px-4 py-10 text-center">
+                    <div className="text-sm font-semibold text-slate-700">No matching client or GSTIN</div>
+                    <div className="text-xs text-slate-500 mt-1">
+                      No client entities matched &ldquo;{clientSearch}&rdquo;.
+                    </div>
+                    {clientSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setClientSearch('')}
+                        className="mt-3 min-h-[44px] px-4 py-2 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold"
+                      >
+                        Clear search
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  filteredBusinesses.map((b) => {
+                    const alias = b.ingest_email_alias || `${(b.name || 'client').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)}@ingest.capos.in`;
+                    const plan = typeof b.retainer_plan_json === 'string' ? JSON.parse(b.retainer_plan_json || '{}') : (b.retainer_plan_json || {});
+                    const limit = Number(plan.included_voucher_limit || 100);
+                    const count = Number(b.monthly_invoices_count || 0);
+                    const isOver = count > limit;
+                    return (
+                      <div key={b.id} className="p-4 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-slate-900">{b.name}</div>
+                            <div className="text-xs font-mono text-slate-500 mt-0.5">{b.gstin || '—'}</div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className={`text-xs font-mono ${isOver ? 'font-bold text-rose-700' : 'text-slate-700'}`}>
+                              {count} / {limit}
+                            </div>
+                            {isOver && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
+                                OVERAGE
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-xs font-mono text-teal-700 truncate">{alias}</div>
+                        <div className="grid grid-cols-3 gap-2 pt-1">
+                          <button type="button" onClick={() => openRetainerConfig(b)} className="min-h-[44px] px-2 py-2 rounded-lg bg-amber-50 text-amber-800 text-xs font-semibold">
+                            Retainer
+                          </button>
+                          <button type="button" onClick={() => { setSelectedBusiness(b); setActiveView('gstr2b-recon'); loadRecon(b.id); }} className="min-h-[44px] px-2 py-2 rounded-lg bg-teal-50 text-teal-800 text-xs font-semibold">
+                            2B Recon
+                          </button>
+                          <button type="button" onClick={() => exportTallyXml(b)} className="min-h-[44px] px-2 py-2 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold">
+                            Tally XML
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead className="bg-slate-50 text-slate-500 uppercase">
                     <tr>
@@ -396,6 +578,25 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
+                    {filteredBusinesses.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-10 text-center">
+                          <div className="text-sm font-semibold text-slate-700">No matching client or GSTIN</div>
+                          <div className="text-xs text-slate-500 mt-1">
+                            No client entities matched &ldquo;{clientSearch}&rdquo;.
+                          </div>
+                          {clientSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setClientSearch('')}
+                              className="mt-3 px-3 py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-semibold"
+                            >
+                              Clear search
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )}
                     {filteredBusinesses.map((b) => {
                       const alias = b.ingest_email_alias || `${(b.name || 'client').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)}@ingest.capos.in`;
                       const plan = typeof b.retainer_plan_json === 'string' ? JSON.parse(b.retainer_plan_json || '{}') : (b.retainer_plan_json || {});
@@ -558,6 +759,19 @@ export default function App() {
             </Suspense>
           )}
         </div>
+
+        {/* Desktop Tally-Style Command Strip (Direction A + C) */}
+        <footer className="hidden md:flex items-center justify-between px-5 py-2 bg-slate-900 text-slate-300 border-t border-slate-800 text-[11px] font-mono shrink-0">
+          <div className="flex items-center gap-4 flex-wrap">
+            <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-teal-300 font-semibold">Cmd+K</kbd> Quick Client</span>
+            <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-teal-300 font-semibold">J/K</kbd> Move Row</span>
+            <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-teal-300 font-semibold">Space</kbd> Select</span>
+            <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-teal-300 font-semibold">M</kbd> All Matched</span>
+            <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-teal-300 font-semibold">A</kbd> Approve / Accept</span>
+            <span><kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-teal-300 font-semibold">R</kbd> Reject</span>
+          </div>
+          <div className="text-teal-300 font-semibold">Sovereign Ledger · ICAI SA 230 Audit Active</div>
+        </footer>
       </main>
 
       {retainerModalBiz && (

@@ -288,7 +288,7 @@ export default function ExcelAutoMapperView({ selectedBusiness, authFetch, showT
               type="button"
               disabled={committing}
               onClick={handleCommit}
-              className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 px-5 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50"
             >
               {committing ? 'Importing...' : `Import ${previewData.total_rows} Rows as ARTICLE_DRAFT`}
             </button>

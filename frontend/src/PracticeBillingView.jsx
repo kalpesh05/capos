@@ -200,15 +200,15 @@ export default function PracticeBillingView({ businesses = [], apiFetch, showToa
 
       {/* Events Ledger Table */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+        <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold text-slate-800">Billable Events Ledger</h3>
-          <div className="flex gap-2 text-xs">
+          <div className="flex flex-wrap gap-2 text-xs">
             {['all', 'UNBILLED_DRAFT', 'SENT_WITH_UPI', 'PARTIAL_TDS_PENDING', 'PAID'].map(st => (
               <button
                 key={st}
                 type="button"
                 onClick={() => setFilterStatus(st)}
-                className={`px-3 py-1 rounded-full font-semibold ${filterStatus === st ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-600'}`}
+                className={`min-h-[44px] md:min-h-0 px-3 py-1 rounded-full font-semibold ${filterStatus === st ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600'}`}
               >
                 {st === 'all' ? 'All' : st.replace(/_/g, ' ')}
               </button>
