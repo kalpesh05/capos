@@ -1,7 +1,7 @@
 # CAP OS — Live UX Audit (`AUDIT` Mode)
 
 **Date:** 2026-12-12  
-**URL Inspected:** `http://localhost:5173/` (`BillGuru AI — CA GST Compliance Copilot` / `CAP OS`)  
+**URL Inspected:** `http://localhost:5173/` (`CAP OS — CA GST Compliance Copilot`)  
 **Viewports Tested:** Desktop (`1280x800`) and Mobile (`390x844`)  
 **Journey Walked:** Initial Entry / Login (`Sign Out` → `Sign In`) → First Value (`Multi-GSTIN Client Hub`) → Main Tasks (`GSTR-2B / IMS Recon`, `Bulk Upload & Auto-Sort`, `Messy Excel Auto-Mapper`, `Master Inward Register`)  
 **Code Changes Made:** None (`AUDIT` mode only)  

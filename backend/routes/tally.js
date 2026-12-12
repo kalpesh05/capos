@@ -256,7 +256,7 @@ function createTallyRouter({
     const enrichedVouchers = applyVendorLedgerOverrides(vouchersToExport, clientMapping);
     const xmlContent = generateTallyXml(enrichedVouchers, resolvedCompany, {}, clientMapping);
     res.setHeader('Content-Type', 'application/xml');
-    res.setHeader('Content-Disposition', `attachment; filename="BillGuru_Tally_${resolvedCompany.replace(/\s+/g, '_')}.xml"`);
+    res.setHeader('Content-Disposition', `attachment; filename="CAPOS_Tally_${resolvedCompany.replace(/\s+/g, '_')}.xml"`);
     res.send(xmlContent);
   });
 

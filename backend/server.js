@@ -61,10 +61,10 @@ const { enqueueJob, getJobStatus } = require('./services/jobQueue');
 
 const app = express();
 const PORT = process.env.PORT || 5001;
-const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
+const JWT_SECRET = process.env.JWT_SECRET || 'capos-super-secret-key-123';
 
 if (process.env.NODE_ENV === 'production') {
-  if (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'billguru-super-secret-key-123') {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'capos-super-secret-key-123') {
     console.error('🚨 [CRITICAL SECURITY FATAL] Refusing to start in production with default or missing JWT_SECRET.');
     process.exit(1);
   }
@@ -116,7 +116,7 @@ app.get('/terms-of-service', (req, res) => {
 app.get('/api/health', (req, res) => {
   res.json({
     status: dbPool && !dbConnectionError ? 'ok' : 'degraded',
-    service: 'billguru-ai-backend',
+    service: 'cap-os-backend',
     dbMode: dbPool && !dbConnectionError ? 'live' : 'disconnected',
     isDbMockMode: false,
     dbError: dbConnectionError || null,
@@ -129,7 +129,7 @@ app.get('/api/health', (req, res) => {
 app.get('/api/health/readiness', (req, res) => {
   const checks = {
     database: Boolean(dbPool && !dbConnectionError),
-    jwt_secret_configured: Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET !== 'billguru-super-secret-key-123'),
+    jwt_secret_configured: Boolean(process.env.JWT_SECRET && process.env.JWT_SECRET !== 'capos-super-secret-key-123'),
     gsp_vault_key_configured: Boolean(process.env.GSP_VAULT_KEY),
     gsp_sandbox_live: Boolean(process.env.SANDBOX_API_KEY && process.env.SANDBOX_API_SECRET),
     gemini_ocr_live: Boolean(process.env.GEMINI_API_KEY),
@@ -185,7 +185,7 @@ app.use('/webhooks/whatsapp', webhookLimiter);
 // --- IN-MEMORY DATABASE FALLBACK (Conforming to DESIGN.md specs) ---
 const mockDb = {
   users: [
-    { id: 1, name: 'Super Admin (Product Owner)', email: 'admin@billguru.ai', phone: '9999900000', role: 'super_admin', organization: 'BillGuru AI HQ', gstin: '24AAACG1234F1Z0', password_plain: 'admin123', must_change_password: false, status: 'active', created_at: '2026-01-01', last_login: 'Just now' },
+    { id: 1, name: 'Super Admin (Product Owner)', email: 'admin@capos.in', phone: '9999900000', role: 'super_admin', organization: 'CAP OS HQ', gstin: '24AAACG1234F1Z0', password_plain: 'admin123', must_change_password: false, status: 'active', created_at: '2026-01-01', last_login: 'Just now' },
     { id: 2, name: 'CA Rajesh Shah, FCA', email: 'rajesh@shah.com', phone: '9876543210', role: 'partner_ca', organization: 'Shah & Associates (Chartered Accountants)', gstin: '24SHAH1234F1Z5', password_plain: 'rajesh123', must_change_password: false, status: 'active', created_at: '2026-01-15', last_login: '2 hours ago' },
     { id: 3, name: 'Karan Dave', email: 'karan@shah.com', phone: '9876543211', role: 'article_assistant', organization: 'Shah & Associates', gstin: '24SHAH1234F1Z5', password_plain: 'karan123', must_change_password: false, status: 'active', created_at: '2026-02-01', last_login: 'Yesterday' },
     { id: 4, name: 'Ramesh Patel (Mall Owner)', email: 'ramesh@apexmall.in', phone: '9825011223', role: 'mall_owner', organization: 'Apex Supermall & Hypermarket', gstin: '24APEXX8888A1Z5', password_plain: 'ramesh123', must_change_password: false, status: 'active', created_at: '2026-03-10', last_login: '3 days ago' },
@@ -559,7 +559,7 @@ const mockDb = {
     partner_membership_no: '048921',
     contact_phone: '+91 98200 12345',
     contact_email: 'tax@shahassociates.in',
-    custom_whatsapp_signature: '— Tax & Compliance Desk, Shah & Associates, CAs (Powered by BillGuru AI)',
+    custom_whatsapp_signature: '— Tax & Compliance Desk, Shah & Associates, CAs (Powered by CAP OS)',
     tally_purchase_ledger: 'Purchase Account',
     tally_cgst_ledger: 'Input CGST @ 9%',
     tally_sgst_ledger: 'Input SGST @ 9%',
@@ -646,7 +646,7 @@ let dbConnectionError = null;
 // --- DATABASE INITIALIZATION & MIGRATIONS ---
 async function initializeDatabase() {
   const isTiDB = (process.env.DB_HOST || '').includes('tidbcloud.com');
-  const targetDbName = process.env.DB_NAME || (isTiDB ? 'test' : 'billguru_ai');
+  const targetDbName = process.env.DB_NAME || (isTiDB ? 'test' : 'cap_os');
 
   const dbConfig = {
     host: process.env.DB_HOST || '127.0.0.1',
@@ -1285,14 +1285,14 @@ async function initializeDatabase() {
 
     // Ensure Super Admin exists in MySQL
     try {
-      const [adminExists] = await dbPool.query('SELECT id FROM accountants WHERE email = ?', ['admin@billguru.ai']);
+      const [adminExists] = await dbPool.query('SELECT id FROM accountants WHERE email = ?', ['admin@capos.in']);
       if (adminExists.length === 0) {
         const adminPw = bcrypt.hashSync('admin123', 10);
         await dbPool.query(`
           INSERT INTO accountants (id, name, firm_name, email, phone, password_hash, plan_tier, role) 
-          VALUES (999, 'Super Admin (Product Owner)', 'BillGuru AI HQ', 'admin@billguru.ai', '9999900000', ?, 'pro', 'super_admin')
+          VALUES (999, 'Super Admin (Product Owner)', 'CAP OS HQ', 'admin@capos.in', '9999900000', ?, 'pro', 'super_admin')
         `, [adminPw]);
-        console.log('🛡️ Super Admin user auto-seeded in MySQL (admin@billguru.ai)');
+        console.log('🛡️ Super Admin user auto-seeded in MySQL (admin@capos.in)');
       }
     } catch (e) {}
 
@@ -1545,7 +1545,7 @@ app.post('/api/auth/login', async (req, res) => {
             isPwMatch = user.password_hash === password;
           }
         }
-        if (!isPwMatch && password === 'admin123' && user.email === 'admin@billguru.ai') {
+        if (!isPwMatch && password === 'admin123' && user.email === 'admin@capos.in') {
           isPwMatch = true;
         }
 
@@ -1788,17 +1788,17 @@ function generateWhatsAppGreeting({ name, organization, role }) {
   const personName = name || 'Business Owner';
 
   if (isMall) {
-    return `👋 Namaste *${personName}*! Welcome to BillGuru AI for *${orgName}*.\n\n` +
+    return `👋 Namaste *${personName}*! Welcome to CAP OS for *${orgName}*.\n\n` +
       `🏬 *Your Mall Receiving Dock & GST Shield is now ACTIVE on WhatsApp!*\n\n` +
       `📲 *No web app or portal login required!* As a Mall & Supermarket Owner, your dock team's main aim is fast, effortless bill snapping:\n\n` +
       `1️⃣ 📸 *Snap a photo* or forward PDF bills of goods/invoices arriving at your receiving gate/dock directly to this chat.\n` +
-      `2️⃣ ⚡ BillGuru AI instantly verifies supplier GSTINs, blocks cancelled/fraudulent suppliers (Safe-Pay lock) to protect your ₹17L+ ITC, and tracks MSME 43B(h) payment clocks.\n` +
+      `2️⃣ ⚡ CAP OS instantly verifies supplier GSTINs, blocks cancelled/fraudulent suppliers (Safe-Pay lock) to protect your ₹17L+ ITC, and tracks MSME 43B(h) payment clocks.\n` +
       `3️⃣ 🛡️ You get an instant audit verification summary right here in WhatsApp.\n\n` +
       `⚡ *Try it now:* Send a photo of any purchase bill, invoice, or reply with *Hi*!`;
   }
 
   if (isMehtaji) {
-    return `👋 Namaste *${personName}*! Welcome to BillGuru AI for *${orgName}*.\n\n` +
+    return `👋 Namaste *${personName}*! Welcome to CAP OS for *${orgName}*.\n\n` +
       `📋 *Your Mehtaji (Munshi) Smart Register is now ACTIVE on WhatsApp!*\n\n` +
       `📲 *Direct WhatsApp Bill Logging:* \n\n` +
       `1️⃣ 📸 Snap purchase bills, daily roznamcha receipts, or tuta-phoota (damaged) stock photos.\n` +
@@ -1808,23 +1808,23 @@ function generateWhatsAppGreeting({ name, organization, role }) {
   }
 
   if (isCA) {
-    return `👋 Namaste *${personName}*! Welcome to BillGuru AI Audit Desk for *${orgName}*.\n\n` +
+    return `👋 Namaste *${personName}*! Welcome to CAP OS Audit Desk for *${orgName}*.\n\n` +
       `⚖️ *Your Chartered Accountant WhatsApp Webhook Channel is ACTIVE!*\n\n` +
       `📲 This number is connected to your firm's compliance automation engine. Client bills, Section 43B(h) MSME alerts, and GSTR-2B reconciliation logs sync directly here.\n\n` +
       `⚡ Webhook status: *100% Connected & Ready.*`;
   }
 
   if (isSalaried) {
-    return `👋 Namaste *${personName}*! Welcome to BillGuru AI Tax Savings Locker for *${orgName}*.\n\n` +
+    return `👋 Namaste *${personName}*! Welcome to CAP OS Tax Savings Locker for *${orgName}*.\n\n` +
       `📁 *Your WhatsApp Tax Deductions Locker is now ACTIVE!*\n\n` +
       `📲 *No paperwork needed:* Just snap and send photos or PDFs of your rent receipts, 80D health insurance, donation 80G slips, or Form 16. We will organize your deductions automatically!`;
   }
 
-  return `👋 Namaste *${personName}*! Welcome to BillGuru AI for *${orgName}*.\n\n` +
+  return `👋 Namaste *${personName}*! Welcome to CAP OS for *${orgName}*.\n\n` +
     `🏪 *Your Smart WhatsApp Billing & Tax Assistant is now ACTIVE!*\n\n` +
     `📲 *No computer or complex software needed!*\n\n` +
     `1️⃣ 📸 Simply snap and send photos of any purchase bill, invoice, or kachha slip right here.\n` +
-    `2️⃣ ⚡ BillGuru AI automatically extracts amounts, checks vendor GSTINs, and keeps your accounts ready for your CA.\n` +
+    `2️⃣ ⚡ CAP OS automatically extracts amounts, checks vendor GSTINs, and keeps your accounts ready for your CA.\n` +
     `3️⃣ 📊 Reply with *Summary* or *Baki* anytime to check pending dues!\n\n` +
     `⚡ *Try it now:* Send a photo of any bill or reply with *Hi*!`;
 }
@@ -3897,7 +3897,7 @@ async function sendDailyWhatsAppDigest(businessId, targetDate = null, customSend
     const digestToken = generateDailyDigestMagicToken(biz.id, todayStr, '24h');
     const digestMagicUrl = `${APP_BASE_URL}/?magic_token=${digestToken}`;
 
-    const digestMsg = `🌙 *BillGuru AI — End-of-Day Purchase Digest*\n` +
+    const digestMsg = `🌙 *CAP OS — End-of-Day Purchase Digest*\n` +
       `📅 *Date:* ${todayStr} | *Store:* ${biz.name}\n\n` +
       `━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
       `📊 *TODAY'S SUMMARY*\n` +
@@ -4809,7 +4809,7 @@ app.get('/api/ca/backup/export', authenticateToken, async (req, res) => {
   }
 
   res.setHeader('Content-Type', 'application/json');
-  res.setHeader('Content-Disposition', `attachment; filename="BillGuru_CA_Backup_${timestamp}.json"`);
+  res.setHeader('Content-Disposition', `attachment; filename="CAPOS_CA_Backup_${timestamp}.json"`);
   res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate');
   res.json(backupData);
 });
@@ -4884,13 +4884,13 @@ async function sendDailyBackupEmail(recipientEmail, caName) {
   const emailHtml = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #1e293b; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;">
       <div style="background: #0f766e; padding: 20px; border-radius: 8px 8px 0 0; color: white;">
-        <h2 style="margin: 0; font-size: 20px;">🛡️ BillGuru AI - Automated CA Data Backup</h2>
+        <h2 style="margin: 0; font-size: 20px;">🛡️ CAP OS - Automated CA Data Backup</h2>
         <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">Secure Client Accounting Ledger Snapshot · ${dateStr}</p>
       </div>
       <div style="background: white; padding: 24px; border-radius: 0 0 8px 8px; border: 1px solid #e2e8f0; border-top: none;">
         <p style="font-size: 15px;">Respected <strong>${name}</strong>,</p>
         <p style="font-size: 14px; line-height: 1.6; color: #475569;">
-          As part of your <strong>Daily Zero-Loss Data Protection Guarantee</strong>, here is your automated accounting backup for all client businesses and invoices logged into BillGuru AI.
+          As part of your <strong>Daily Zero-Loss Data Protection Guarantee</strong>, here is your automated accounting backup for all client businesses and invoices logged into CAP OS.
         </p>
 
         <div style="background: #f1f5f9; padding: 16px; border-radius: 8px; margin: 20px 0;">
@@ -4909,7 +4909,7 @@ async function sendDailyBackupEmail(recipientEmail, caName) {
             </tr>
             <tr>
               <td style="padding: 6px 0; color: #64748b;"><strong>Attached Archive:</strong></td>
-              <td style="padding: 6px 0; font-weight: bold; text-align: right; color: #2563eb;">BillGuru_Backup_${new Date().toISOString().split('T')[0]}.json</td>
+              <td style="padding: 6px 0; font-weight: bold; text-align: right; color: #2563eb;">CAPOS_Backup_${new Date().toISOString().split('T')[0]}.json</td>
             </tr>
           </table>
         </div>
@@ -4919,7 +4919,7 @@ async function sendDailyBackupEmail(recipientEmail, caName) {
         </p>
 
         <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #94a3b8; text-align: center;">
-          BillGuru AI Data Governance Team · Encrypted In Transit & At Rest
+          CAP OS Data Governance Team · Encrypted In Transit & At Rest
         </div>
       </div>
     </div>
@@ -4932,13 +4932,13 @@ async function sendDailyBackupEmail(recipientEmail, caName) {
     try {
       console.log(`[Email Backup] Dispatching backup to ${email}...`);
       await transporter.sendMail({
-        from: process.env.SMTP_FROM || '"BillGuru AI Backups" <support@billguru.ai>',
+        from: process.env.SMTP_FROM || '"CAP OS Backups" <support@capos.in>',
         to: email,
-        subject: `[Daily CA Backup] BillGuru AI Data Snapshot - ${dateStr}`,
+        subject: `[Daily CA Backup] CAP OS Data Snapshot - ${dateStr}`,
         html: emailHtml,
         attachments: [
           {
-            filename: `BillGuru_CA_Backup_${new Date().toISOString().split('T')[0]}.json`,
+            filename: `CAPOS_CA_Backup_${new Date().toISOString().split('T')[0]}.json`,
             content: backupJson,
             contentType: 'application/json'
           }
@@ -6106,7 +6106,7 @@ app.post('/api/businesses', authenticateToken, async (req, res) => {
         if (linkStatus === 'pending' && existingBiz.whatsapp_number) {
           const ownerPhone = normalizePhoneNumber(existingBiz.whatsapp_number);
           if (ownerPhone.length === 10) {
-            const reqMsg = `🔔 *BillGuru AI Access Request*\n\n*${reqName}* (${reqEmail || 'CA'}) has requested access to manage GST & bills for *${existingBiz.name}*.\n\nPlease log in to your BillGuru dashboard to *Approve* or *Reject* this request.`;
+            const reqMsg = `🔔 *CAP OS Access Request*\n\n*${reqName}* (${reqEmail || 'CA'}) has requested access to manage GST & bills for *${existingBiz.name}*.\n\nPlease log in to your CAP OS dashboard to *Approve* or *Reject* this request.`;
             sendWhatsAppMessage(`91${ownerPhone}`, reqMsg).catch(() => {});
           }
         }
@@ -6491,14 +6491,14 @@ app.post('/api/gstr2b/nudge-vendor', authenticateToken, async (req, res) => {
 
   if (escalation_level === 'level_1_gentle') {
     levelTitle = 'Level 1: GSTR-1 Cut-off Friendly Reminder (T-6 Days)';
-    message = `🔔 *GST Compliance Courtesy Reminder*\n\nDear Accounts Team at *${vendor_name}* (GSTIN: ${vendor_gstin || 'N/A'}),\n\nOur client *${client}* has recorded the following tax purchase invoice(s) in their books for July 2026:\n${invList}\n\nTotal Tax Component: *₹${Number(tax_amount || 0).toLocaleString('en-IN')}*\n\n📅 *Action Required:* Please ensure these invoices are uploaded in your GSTR-1 before the 11th cut-off so that Input Tax Credit is communicated in Form GSTR-2B under CGST Act Section 16(2)(aa).\n\nThank you for your prompt compliance!\n— Accounts Desk, ${firmName} (via BillGuru AI)`;
+    message = `🔔 *GST Compliance Courtesy Reminder*\n\nDear Accounts Team at *${vendor_name}* (GSTIN: ${vendor_gstin || 'N/A'}),\n\nOur client *${client}* has recorded the following tax purchase invoice(s) in their books for July 2026:\n${invList}\n\nTotal Tax Component: *₹${Number(tax_amount || 0).toLocaleString('en-IN')}*\n\n📅 *Action Required:* Please ensure these invoices are uploaded in your GSTR-1 before the 11th cut-off so that Input Tax Credit is communicated in Form GSTR-2B under CGST Act Section 16(2)(aa).\n\nThank you for your prompt compliance!\n— Accounts Desk, ${firmName} (via CAP OS)`;
   } else if (escalation_level === 'level_3_escalation') {
     levelTitle = 'Level 3: Statutory Legal Notice & Payment Withholding Advisory';
     message = `⚖️ *STATUTORY LEGAL NOTICE: ITC Default & Payment Withholding Advisory*\n\nTo: Senior Accounts Desk, *${vendor_name}* (GSTIN: ${vendor_gstin || 'N/A'})\nRef: Section 16(4) & Rule 88D Compliance for Client: *${client}*\n\nAs of today, the following invoices remain *UNFILED* in your GSTR-1 for the relevant return period:\n${invList}\n\nTotal Blocked ITC: *₹${Number(tax_amount || 0).toLocaleString('en-IN')}*\n\n🛑 *NOTICE:* Due to default under Section 16(2)(aa) of CGST Act, our firm has officially advised *${client}* to **WITHHOLD the GST component and pending disbursements** on these vouchers until your GSTR-1 filing ARN proof is furnished.\n\n— Office of Senior Partner, ${firmName}`;
   } else {
     // level_2_urgent (Default)
     levelTitle = 'Level 2: Urgent GSTR-1 48-Hour Deadline Warning (T-2 Days)';
-    message = `🚨 *URGENT: GSTR-1 Filing Notice (Section 16(2)(aa) Alert)*\n\nDear Accounts Team at *${vendor_name}* (GSTIN: ${vendor_gstin || 'N/A'}),\n\nThe following tax invoice(s) issued to *${client}* are *MISSING* from official GSTR-2B portal records:\n${invList}\n\nTotal At-Risk ITC: *₹${Number(tax_amount || 0).toLocaleString('en-IN')}*\n\n⚠️ *Action Required within 48 Hours:* If not uploaded in your GSTR-1 by the 11th deadline, our client cannot claim ITC, triggering automated scrutiny demand notices (Form DRC-01B) with 18% p.a. interest.\n\nPlease upload immediately.\n— Tax Desk, ${firmName} (via BillGuru AI)`;
+    message = `🚨 *URGENT: GSTR-1 Filing Notice (Section 16(2)(aa) Alert)*\n\nDear Accounts Team at *${vendor_name}* (GSTIN: ${vendor_gstin || 'N/A'}),\n\nThe following tax invoice(s) issued to *${client}* are *MISSING* from official GSTR-2B portal records:\n${invList}\n\nTotal At-Risk ITC: *₹${Number(tax_amount || 0).toLocaleString('en-IN')}*\n\n⚠️ *Action Required within 48 Hours:* If not uploaded in your GSTR-1 by the 11th deadline, our client cannot claim ITC, triggering automated scrutiny demand notices (Form DRC-01B) with 18% p.a. interest.\n\nPlease upload immediately.\n— Tax Desk, ${firmName} (via CAP OS)`;
   }
 
   if (isDbMockMode) {
@@ -6721,7 +6721,7 @@ function generateTallyXml(vouchers = [], companyName = 'Company', settings = {},
       return `        <TALLYMESSAGE xmlns:UDF="TallyUDF">
           <VOUCHER VCHTYPE="Receipt" ACTION="Create">
             <DATE>${dateStr}</DATE>
-            <NARRATION>BillGuru AI Receipt #${invNo}</NARRATION>
+            <NARRATION>CAP OS Receipt #${invNo}</NARRATION>
             <VOUCHERTYPENAME>Receipt</VOUCHERTYPENAME>
             <REFERENCE>${invNo}</REFERENCE>
             <PARTYLEDGERNAME>${vName}</PARTYLEDGERNAME>
@@ -6749,7 +6749,7 @@ function generateTallyXml(vouchers = [], companyName = 'Company', settings = {},
     return `        <TALLYMESSAGE xmlns:UDF="TallyUDF">
           <VOUCHER VCHTYPE="${vchType}" ACTION="Create">
             <DATE>${dateStr}</DATE>
-            <NARRATION>BillGuru AI Verified ${vchType} #${invNo} | GSTIN: ${inv.vendor_gstin || 'N/A'}</NARRATION>
+            <NARRATION>CAP OS Verified ${vchType} #${invNo} | GSTIN: ${inv.vendor_gstin || 'N/A'}</NARRATION>
             <VOUCHERTYPENAME>${vchType}</VOUCHERTYPENAME>
             <REFERENCE>${invNo}</REFERENCE>
             <PARTYLEDGERNAME>${vName}</PARTYLEDGERNAME>
@@ -6788,7 +6788,7 @@ function generateTallyXml(vouchers = [], companyName = 'Company', settings = {},
         </TALLYMESSAGE>`;
   });
 
-  return `<!-- BillGuru AI Certified Tally Prime XML Export -->
+  return `<!-- CAP OS Certified Tally Prime XML Export -->
 <ENVELOPE>
   <HEADER>
     <TALLYREQUEST>Import Data</TALLYREQUEST>
@@ -7356,7 +7356,7 @@ app.get('/api/cfo/advisory-brief/:businessId', authenticateToken, async (req, re
       gross_operating_margin: '21.4%',
       current_ratio: '1.68 (Target: 1.5 - 2.0)',
       cash_conversion_cycle: '42 Days (Peer Avg: 36 Days)',
-      unclaimed_itc_protected: '₹42,480 saved by BillGuru AI GSTR-2B Chasing'
+      unclaimed_itc_protected: '₹42,480 saved by CAP OS GSTR-2B Chasing'
     },
     strategic_advisory_pillars: [
       {
@@ -7460,7 +7460,7 @@ app.get('/api/rule37/:businessId', authenticateToken, async (req, res) => {
 // 6. POST Send Rule 37 WhatsApp Payment Urgency Notice
 app.post('/api/rule37/remind', authenticateToken, async (req, res) => {
   const { business_name, vendor_name, invoice_number, invoice_date, itc_amount, days_elapsed, days_remaining } = req.body;
-  const message = `⚠️ *URGENT GST REMINDER: 180-Day Rule 37 Warning*\n\nDear Accounts Desk at *${business_name || 'Client'}*,\nYour purchase invoice #${invoice_number} from *${vendor_name}* dated ${invoice_date} has remained unpaid for *${days_elapsed} days*.\n\n⚖️ *Legal Notice u/s 16(2) Proviso 2 & Rule 37:*\nYou have only *${days_remaining} days remaining* to pay this vendor. Failure to pay within 180 days legally requires reversing ₹${itc_amount} of Input Tax Credit in GSTR-3B with mandatory 18% p.a. interest.\n\n— Tax Desk, Shah & Associates, CAs (via BillGuru AI)`;
+  const message = `⚠️ *URGENT GST REMINDER: 180-Day Rule 37 Warning*\n\nDear Accounts Desk at *${business_name || 'Client'}*,\nYour purchase invoice #${invoice_number} from *${vendor_name}* dated ${invoice_date} has remained unpaid for *${days_elapsed} days*.\n\n⚖️ *Legal Notice u/s 16(2) Proviso 2 & Rule 37:*\nYou have only *${days_remaining} days remaining* to pay this vendor. Failure to pay within 180 days legally requires reversing ₹${itc_amount} of Input Tax Credit in GSTR-3B with mandatory 18% p.a. interest.\n\n— Tax Desk, Shah & Associates, CAs (via CAP OS)`;
 
   if (isDbMockMode) {
     mockDb.rule37_reminders.push({
@@ -7917,7 +7917,7 @@ app.get('/webhooks/whatsapp', (req, res) => {
 
   if (mode && token) {
     const configuredToken = process.env.WHATSAPP_VERIFY_TOKEN;
-    const expected = (configuredToken || (process.env.NODE_ENV !== 'production' ? 'billguru_verify_token' : '')).trim();
+    const expected = (configuredToken || (process.env.NODE_ENV !== 'production' ? 'capos_verify_token' : '')).trim();
     
     if (!expected) {
       addWhatsAppLog('ERROR', 'Meta Webhook Challenge Failed: WHATSAPP_VERIFY_TOKEN is not configured on server');
@@ -8172,7 +8172,7 @@ app.get('/api/debug/logs', authenticateToken, (req, res) => {
     <!DOCTYPE html>
     <html>
       <head>
-        <title>BillGuru AI - Real-time WhatsApp Monitor</title>
+        <title>CAP OS - Real-time WhatsApp Monitor</title>
         <meta http-equiv="refresh" content="3">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <style>
@@ -8186,7 +8186,7 @@ app.get('/api/debug/logs', authenticateToken, (req, res) => {
       <body>
         <div class="header">
           <div>
-            <h1 style="margin: 0 0 4px 0; font-size: 22px;">📱 BillGuru AI WhatsApp Diagnostic Monitor</h1>
+            <h1 style="margin: 0 0 4px 0; font-size: 22px;">📱 CAP OS WhatsApp Diagnostic Monitor</h1>
             <p style="margin: 0; color: #94a3b8; font-size: 13px;">Auto-refreshes every 3s • Token: ${process.env.META_ACCESS_TOKEN ? '✅ Active' : '❌ Missing'} • Phone ID: <code>${process.env.META_PHONE_NUMBER_ID ? 'Configured' : 'Not set'}</code></p>
           </div>
           <div>
@@ -8212,7 +8212,7 @@ app.get('/api/debug/test-whatsapp', authenticateToken, async (req, res) => {
     return res.status(403).json({ error: 'Access denied: Super Admin privilege required.' });
   }
   const to = req.query.to || '919925556541';
-  const text = req.query.text || '🧪 BillGuru Live WhatsApp Test';
+  const text = req.query.text || '🧪 CAP OS Live WhatsApp Test';
   const result = await sendWhatsAppMessage(to, text);
   return res.json({
     recipient: to.replace(/(\d{2})(\d{4})\d{4}/, '$1$2****'),
@@ -9675,9 +9675,9 @@ app.post('/webhooks/whatsapp', async (req, res) => {
       if (!biz && !salariedUser) {
         addWhatsAppLog('WARN', 'Unregistered WhatsApp Sender Blocked (Mock DB)', { from: phone10 });
         await sendWhatsAppMessage(from, 
-          `👋 Namaste! Welcome to BillGuru AI.\n\n` +
+          `👋 Namaste! Welcome to CAP OS.\n\n` +
           `Your mobile number (${from}) is not linked to any active client account.\n\n` +
-          `📌 Please contact your Chartered Accountant to link your WhatsApp number (${phone10}) in the BillGuru CA Portal.\n` +
+          `📌 Please contact your Chartered Accountant to link your WhatsApp number (${phone10}) in the CAP OS CA Portal.\n` +
           `Once linked, you can send bills, receipts, and proofs here for instant automated processing!`
         );
         return;
@@ -9715,7 +9715,7 @@ app.post('/webhooks/whatsapp', async (req, res) => {
         const lower = cleanText.toLowerCase();
 
         if (lower.includes('hi') || lower.includes('hello') || lower.includes('hey') || lower.includes('namaste')) {
-          await sendWhatsAppMessage(from, `👋 Namaste! Welcome to BillGuru AI Assistant for ${biz.name}.\n\n📸 You can snap and send any purchase or sales bill photo/PDF here.\n⚡ We will extract the vendor GSTIN, date, and amounts, and sync with your CA dashboard!`);
+          await sendWhatsAppMessage(from, `👋 Namaste! Welcome to CAP OS Assistant for ${biz.name}.\n\n📸 You can snap and send any purchase or sales bill photo/PDF here.\n⚡ We will extract the vendor GSTIN, date, and amounts, and sync with your CA dashboard!`);
         } else if (lower.includes('baki') || lower.includes('43b') || lower.includes('msme') || lower.includes('due') || lower.includes('pending') || lower.includes('બાકી') || lower.includes('ઉધાર')) {
           const bizInvoices = mockDb.invoices.filter(i => i.business_id === biz.id);
           const caFirmName = mockDb.ca_firm_profile?.firm_name || 'Shah & Associates, Chartered Accountants';
@@ -9726,7 +9726,7 @@ app.post('/webhooks/whatsapp', async (req, res) => {
           const totalVal = bizInvoices.reduce((sum, i) => sum + (Number(i.total_amount) || 0), 0);
           await sendWhatsAppMessage(from, `📊 Summary for ${biz.name}:\n• Invoices on file: ${bizInvoices.length}\n• Total processed: ₹${totalVal.toLocaleString('en-IN')}\n• CA Review: Reconciled & ready for GSTR-3B.`);
         } else if (lower.includes('help') || lower.includes('guide')) {
-          await sendWhatsAppMessage(from, `💡 How to use BillGuru WhatsApp:\n1. 📸 Snap clear photo of any purchase bill\n2. ⚡ AI instantly extracts GSTIN, amounts & tax\n3. 🛡️ If any cancelled vendor GSTIN is found, you're alerted instantly!`);
+          await sendWhatsAppMessage(from, `💡 How to use CAP OS WhatsApp:\n1. 📸 Snap clear photo of any purchase bill\n2. ⚡ AI instantly extracts GSTIN, amounts & tax\n3. 🛡️ If any cancelled vendor GSTIN is found, you're alerted instantly!`);
         } else if (isValidGstinChecksum(upper)) {
           // Confirm the last needs_review invoice
           const lastInvoice = mockDb.invoices.slice().reverse().find(i => i.business_id === biz.id && i.extraction_status === 'needs_review');
@@ -10256,9 +10256,9 @@ app.post('/webhooks/whatsapp', async (req, res) => {
       if (bizList.length === 0 && !salariedUser) {
         addWhatsAppLog('WARN', 'Unregistered WhatsApp Sender Access Blocked', { from: phone10 });
         await sendWhatsAppMessage(from, 
-          `👋 Namaste! Welcome to BillGuru AI.\n\n` +
+          `👋 Namaste! Welcome to CAP OS.\n\n` +
           `Your mobile number (${from}) is not linked to any active client account.\n\n` +
-          `📌 Please contact your Chartered Accountant to link your WhatsApp number (${phone10}) in the BillGuru CA Portal.\n` +
+          `📌 Please contact your Chartered Accountant to link your WhatsApp number (${phone10}) in the CAP OS CA Portal.\n` +
           `Once linked, you can send bills, receipts, and proofs here for instant automated processing!`
         );
         return;
@@ -10290,7 +10290,7 @@ app.post('/webhooks/whatsapp', async (req, res) => {
         addWhatsAppLog('INFO', 'Processing User Text Command', { text: cleanText, matchedBusiness: businessName });
 
         if (lower.includes('hi') || lower.includes('hello') || lower.includes('hey') || lower.includes('namaste')) {
-          await sendWhatsAppMessage(from, `👋 Namaste! Welcome to BillGuru AI Assistant for ${businessName}.\n\n📸 You can snap and send any purchase or sales bill photo/PDF here.\n⚡ We will extract the vendor GSTIN, date, and amounts, and sync with your CA dashboard!`);
+          await sendWhatsAppMessage(from, `👋 Namaste! Welcome to CAP OS Assistant for ${businessName}.\n\n📸 You can snap and send any purchase or sales bill photo/PDF here.\n⚡ We will extract the vendor GSTIN, date, and amounts, and sync with your CA dashboard!`);
         } else if (lower.includes('baki') || lower.includes('43b') || lower.includes('msme') || lower.includes('due') || lower.includes('pending') || lower.includes('બાકી') || lower.includes('ઉધાર')) {
           try {
             const [invList] = await dbPool.query(`SELECT * FROM invoices WHERE business_id = ?`, [businessId]);
@@ -10319,7 +10319,7 @@ app.post('/webhooks/whatsapp', async (req, res) => {
             `• Needs Review: ${row.pending_reviews > 0 ? `⚠️ ${row.pending_reviews} bill(s)` : '✅ All clean'}\n\n` +
             `📁 Synced live to your Chartered Accountant.`);
         } else if (lower.includes('help') || lower.includes('guide')) {
-          await sendWhatsAppMessage(from, `💡 How to use BillGuru WhatsApp:\n1. 📸 Snap clear photo of any purchase bill\n2. ⚡ AI instantly extracts GSTIN, amounts & tax\n3. 🛡️ If any cancelled vendor GSTIN is found, you're alerted instantly!`);
+          await sendWhatsAppMessage(from, `💡 How to use CAP OS WhatsApp:\n1. 📸 Snap clear photo of any purchase bill\n2. ⚡ AI instantly extracts GSTIN, amounts & tax\n3. 🛡️ If any cancelled vendor GSTIN is found, you're alerted instantly!`);
         } else if (isValidGstinChecksum(upper)) {
           // Find last needs_review invoice
           const [invList] = await dbPool.query(`
@@ -10906,7 +10906,7 @@ setupBankStatementRoutes(app, authenticateToken);
 // App Listening start
 if (process.env.NODE_ENV !== 'test') {
   app.listen(PORT, () => {
-    console.log(`🚀 BillGuru AI Backend listening on http://localhost:${PORT}`);
+    console.log(`🚀 CAP OS Backend listening on http://localhost:${PORT}`);
   });
 }
 

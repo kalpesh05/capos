@@ -1,9 +1,9 @@
 @echo off
-TITLE BillGuru AI — TallyPrime Desktop Bridge Agent
+TITLE CAP OS — TallyPrime Desktop Bridge Agent
 COLOR 0A
 
 echo =========================================================
-echo   BILLGURU AI - TALLYPRIME LOCAL DESKTOP CONNECTOR
+echo   CAP OS - TALLYPRIME LOCAL DESKTOP CONNECTOR
 echo =========================================================
 echo.
 echo Checking Node.js installation...

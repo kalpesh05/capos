@@ -1,4 +1,4 @@
--- BillGuru AI — Database Schema (MySQL)
+-- CAP OS — Database Schema (MySQL)
 
 CREATE TABLE IF NOT EXISTS accountants (
   id INT PRIMARY KEY AUTO_INCREMENT,

@@ -1,5 +1,5 @@
 {
-  "name": "billguru-ai-backend",
+  "name": "cap-os-backend",
   "version": "1.0.0",
   "description": "GST Compliance Copilot backend service",
   "main": "server.js",

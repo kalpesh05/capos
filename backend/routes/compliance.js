@@ -140,7 +140,7 @@ function createComplianceRouter({ getDbPool, getIsDbMockMode, mockDb, authentica
   router.post('/rule37/remind', authenticateToken, async (req, res) => {
     const isDbMockMode = getIsDbMockMode();
     const { business_name, vendor_name, invoice_number, invoice_date, itc_amount, days_elapsed, days_remaining } = req.body;
-    const message = `⚠️ *URGENT GST REMINDER: 180-Day Rule 37 Warning*\n\nDear Accounts Desk at *${business_name || 'Client'}*,\nYour purchase invoice #${invoice_number} from *${vendor_name}* dated ${invoice_date} has remained unpaid for *${days_elapsed} days*.\n\n⚖️ *Legal Notice u/s 16(2) Proviso 2 & Rule 37:*\nYou have only *${days_remaining} days remaining* to pay this vendor. Failure to pay within 180 days legally requires reversing ₹${itc_amount} of Input Tax Credit in GSTR-3B with mandatory 18% p.a. interest.\n\n— Tax Desk, Shah & Associates, CAs (via BillGuru AI)`;
+    const message = `⚠️ *URGENT GST REMINDER: 180-Day Rule 37 Warning*\n\nDear Accounts Desk at *${business_name || 'Client'}*,\nYour purchase invoice #${invoice_number} from *${vendor_name}* dated ${invoice_date} has remained unpaid for *${days_elapsed} days*.\n\n⚖️ *Legal Notice u/s 16(2) Proviso 2 & Rule 37:*\nYou have only *${days_remaining} days remaining* to pay this vendor. Failure to pay within 180 days legally requires reversing ₹${itc_amount} of Input Tax Credit in GSTR-3B with mandatory 18% p.a. interest.\n\n— Tax Desk, Shah & Associates, CAs (via CAP OS)`;
 
     if (isDbMockMode) {
       if (!mockDb.rule37_reminders) mockDb.rule37_reminders = [];
@@ -274,7 +274,7 @@ function createComplianceRouter({ getDbPool, getIsDbMockMode, mockDb, authentica
       `• Due Date: *${due_date}* (${days_remaining} day(s) remaining)\n` +
       `• Non-Payment Penalty: Full expense disallowance from P&L (Estimated ~₹${taxRisk.toLocaleString('en-IN')} extra 30% tax liability).\n\n` +
       `Please issue cheque / NEFT prior to deadline.\n` +
-      `— Tax Desk, Shah & Associates, Chartered Accountants (via BillGuru AI)`;
+      `— Tax Desk, Shah & Associates, Chartered Accountants (via CAP OS)`;
 
     if (isDbMockMode) {
       if (!mockDb.section43bh_reminders) mockDb.section43bh_reminders = [];
@@ -892,7 +892,7 @@ function formatMonthlyClientSummary({
   msg += `📅 *Action Required by Merchant:*\n`;
   msg += `Please review this hisab. If you have any pending purchase bills for this month, send a photo on this WhatsApp before *${cutOffDay}* so our firm can include them in your GSTR-3B.\n\n`;
 
-  msg += `— *${caFirmName}* (Powered by BillGuru AI)`;
+  msg += `— *${caFirmName}* (Powered by CAP OS)`;
   return msg;
 }
 

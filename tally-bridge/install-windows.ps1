@@ -21,11 +21,11 @@ if (-not (Test-Path $ExePath)) {
 $ApiUrl = Read-Host "Enter CAP OS API URL (default: http://localhost:5001)"
 if ([string]::IsNullOrWhiteSpace($ApiUrl)) { $ApiUrl = "http://localhost:5001" }
 
-$Token = Read-Host "Enter your CAP OS CA Partner JWT Token (BILLGURU_TOKEN)"
+$Token = Read-Host "Enter your CAP OS CA Partner JWT Token (CAPOS_TOKEN)"
 
-[Environment]::SetEnvironmentVariable("BILLGURU_API_URL", $ApiUrl, "User")
+[Environment]::SetEnvironmentVariable("CAPOS_API_URL", $ApiUrl, "User")
 if (-not [string]::IsNullOrWhiteSpace($Token)) {
-    [Environment]::SetEnvironmentVariable("BILLGURU_TOKEN", $Token, "User")
+    [Environment]::SetEnvironmentVariable("CAPOS_TOKEN", $Token, "User")
 }
 
 # 3. Probe local TallyPrime Port 9000

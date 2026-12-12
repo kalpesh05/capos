@@ -27,7 +27,7 @@ const {
   generateWhatsAppGreeting
 } = require('./server.js');
 
-console.log('🧪 Running BillGuru AI Test Suite...\n');
+console.log('🧪 Running CAP OS Test Suite...\n');
 
 let passedTests = 0;
 let totalTests = 0;
@@ -1249,7 +1249,7 @@ console.log('\n📦 Section 22: Security Hardening (Auth Gates on Master Registe
 it('should enforce JWT or magic-token auth on master-register, audit-logs, and cron daily-digest', async () => {
   const jwt = require('jsonwebtoken');
   const { app, generateDailyDigestMagicToken, mockDb } = require('./server');
-  const secret = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
+  const secret = process.env.JWT_SECRET || 'capos-super-secret-key-123';
 
   const bizId = mockDb.businesses[0]?.id || 1;
   const invId = mockDb.invoices.find(i => Number(i.business_id) === Number(bizId))?.id || 1;
@@ -1566,7 +1566,7 @@ it('should enforce Maker-Checker Gate, Per-Client Tally Ledger Mapping, and Exce
 it('should enforce role restriction on /api/invoices/maker-checker/transition', async () => {
   const { app, mockDb } = require('./server');
   const jwt = require('jsonwebtoken');
-  const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
+  const JWT_SECRET = process.env.JWT_SECRET || 'capos-super-secret-key-123';
 
   const articleJwt = jwt.sign({ id: 3, name: 'Karan Dave', email: 'karan@shah.com', role: 'article_assistant' }, JWT_SECRET);
   const partnerJwt = jwt.sign({ id: 2, name: 'CA Rajesh Shah, FCA', email: 'rajesh@shah.com', role: 'partner_ca' }, JWT_SECRET);
@@ -1845,7 +1845,7 @@ console.log('\n📦 Section 26: Remaining P0/P1 Gaps — Bank PDF Unlock & Per-C
 it('should require password for encrypted Bank PDF and unlock when pdf_password is supplied', async () => {
   const { app } = require('./server');
   const jwt = require('jsonwebtoken');
-  const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
+  const JWT_SECRET = process.env.JWT_SECRET || 'capos-super-secret-key-123';
   const partnerJwt = jwt.sign({ id: 2, name: 'CA Rajesh Shah', role: 'partner_ca' }, JWT_SECRET);
 
   const layer = app._router.stack.find(
@@ -2107,7 +2107,7 @@ it('should validate schema.sql parity and parse real multi-line bank statement t
 
   const { app } = require('./server');
   const jwt = require('jsonwebtoken');
-  const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
+  const JWT_SECRET = process.env.JWT_SECRET || 'capos-super-secret-key-123';
   const partnerJwt = jwt.sign({ id: 2, name: 'CA Rajesh Shah', role: 'partner_ca' }, JWT_SECRET);
 
   // 1. Readiness endpoint

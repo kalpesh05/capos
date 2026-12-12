@@ -1,4 +1,4 @@
-# Blueprint: Dedicated CA-Only Practice OS (Spin-Off from BillGuru AI)
+# Blueprint: Dedicated CA-Only Practice OS (CAP OS)
 
 ## 1. Executive Decision & Positioning
 - **Why Separate:** Marketing and winning CA trust requires a **zero-noise, CA-exclusive identity**. A CA Partner managing 50–500+ client GSTINs will not trust a tool that also shows *"Chutta Galla POS"*, *"Kirana Dukan Khata"*, and *"Salaried ITR"*.
@@ -9,7 +9,7 @@
 
 ## 2. Asset Audit: What to Pick vs. Leave Behind
 
-### A. PICK & REUSE (From Existing `BillGuru Ai` Codebase)
+### A. PICK & REUSE (From Existing Codebase)
 
 | Layer | Existing Asset to Reuse | What It Gives Day 1 |
 | :--- | :--- | :--- |
@@ -19,7 +19,7 @@
 | **Core DB Tables** | `accountants`, `businesses`, `invoices`, `invoice_audit_logs`, `audit_logs`, `gstin_validations`, `gstr2b_uploads`, `gstr2b_invoices`, `safe_pay_vouchers`, `ocr_learning_memory`, `portal_upload_batches`, `portal_triage_items`, `ca_practice_billable_events`, `async_jobs`, `ca_firm_settings` | Full multi-tenant `CA Firm → N Client Entities` data model with ICAI SA 230 field-level audit logs. |
 | **Frontend CA Views** | • `PracticeBillingView.jsx`<br>• `MasterBillRegisterView.jsx`<br>• `PortalUploadHubView.jsx`<br>• `BankStatementView.jsx`<br>• `Gstr2bReconcileView.jsx`<br>• `InwardBillsView.jsx`<br>• `NoticeCopilotView.jsx`<br>• `Rule37TrackerView.jsx` | Clean, standalone React views ready to be mounted inside a brand-new, fast CA-only shell (`ca-app/`) without the 18k-line `App.jsx` monolith. |
 
-### B. LEAVE BEHIND (Keep Only in `BillGuru Retail`)
+### B. LEAVE BEHIND (Exclude from CAP OS)
 - **POS & Retail:** `backend/routes/pos.js`, `PosStudioView.jsx`, `pos_items`, `pos_bill_templates`, `pos_sales_invoices`, `pos_customer_reminders`.
 - **Kirana / Mall Inventory:** `backend/routes/inventory.js`, `backend/services/inventoryBrain.js`, `RetailShieldView.jsx`, `solo-business`, `inventory_skus`, `stock_batches`, `price_history`.
 - **Consumer / Salaried ITR:** `backend/routes/salaried.js`, `SalariedPortalView.jsx`, `salaried_users`, `form16_records`, `tax_deductions_locker`, `itr_filings`.
@@ -47,7 +47,7 @@
 ## 4. Target Architecture (Clean Monorepo Split)
 
 ```text
-billguru-platform/
+capos-platform/
 ├── packages/
 │   └── core-compliance/          # Shared engines: itcEligibility, reconciliation, practiceBilling, tallyXml
 ├── apps/
@@ -60,7 +60,7 @@ billguru-platform/
 │   │   └── Practice Billing & 194J TDS
 │   ├── ca-api/                   # Clean Express API (only CA routes, strict ca_id RLS/middleware, BullMQ/async jobs)
 │   ├── tally-desktop-agent/      # Packaged Windows tray app (from tally-bridge.js)
-│   └── retail-pos-app/           # Existing BillGuru Retail (POS, Kirana, Inventory) — untouched
+│   └── retail-pos-app/           # Legacy Retail (POS, Kirana, Inventory) — excluded
 ```
 
 ---

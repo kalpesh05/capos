@@ -404,7 +404,7 @@ export default function NoticeCopilotView({
                       <span className="material-symbols-outlined text-slate-400 text-5xl">gavel</span>
                       <h4 className="font-bold text-ink-900">No Draft Formulated Yet</h4>
                       <p className="text-xs text-slate-500 max-w-md mx-auto">
-                        Click below to let BillGuru AI parse the notice grounds, map internal bank records, and formulate a formal legal response citing CBIC circulars.
+                        Click below to let CAP OS parse the notice grounds, map internal bank records, and formulate a formal legal response citing CBIC circulars.
                       </p>
                       <button
                         type="button"

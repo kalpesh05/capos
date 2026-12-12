@@ -21,7 +21,7 @@ Right-click `install-windows.ps1` -> **Run with PowerShell** (or run from PowerS
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
 ```
-This configures `BILLGURU_API_URL` and `BILLGURU_TOKEN`, probes Port 9000, and registers a Windows logon Scheduled Task (`CAPOS_TallyPrime_Bridge`).
+This configures `CAPOS_API_URL` and `CAPOS_TOKEN`, probes Port 9000, and registers a Windows logon Scheduled Task (`CAPOS_TallyPrime_Bridge`).
 
 ### Build Standalone Windows `.exe` (Optional)
 ```bash

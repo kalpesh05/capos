@@ -52,7 +52,7 @@ export default function PortalUploadHubView({
   const doFetch = useCallback(
     async (url, options = {}) => {
       if (authFetch) return authFetch(url, options);
-      const token = localStorage.getItem('billguru_token');
+      const token = localStorage.getItem('capos_token');
       return fetch(url, {
         ...options,
         headers: {

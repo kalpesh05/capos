@@ -61,7 +61,7 @@ module.exports = {
         "on-secondary": "#ffffff",
         "secondary-fixed-dim": "#b9c9d3",
         "inverse-surface": "#2e3130",
-        // Unified BillGuru AI Semantic Design System (WCAG 2.2 AA)
+        // Unified CAP OS Semantic Design System (WCAG 2.2 AA)
         "brand": {
           DEFAULT: "#0B4F44",
           hover: "#083B33",

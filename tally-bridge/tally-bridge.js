@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * BillGuru AI — TallyPrime Desktop Bridge Agent
+ * CAP OS — TallyPrime Desktop Bridge Agent
  * 
  * Runs locally on the Chartered Accountant or Business PC.
  * Connects directly to TallyPrime's local XML Server (Default: http://127.0.0.1:9000).
@@ -11,16 +11,16 @@ const http = require('http');
 
 const TALLY_HOST = process.env.TALLY_HOST || '127.0.0.1';
 const TALLY_PORT = parseInt(process.env.TALLY_PORT || '9000', 10);
-const BILLGURU_API = (process.env.BILLGURU_API || 'http://localhost:5001').replace(/\/$/, '');
-const BILLGURU_TOKEN = process.env.BILLGURU_TOKEN || '';
+const CAPOS_API = (process.env.CAPOS_API_URL || process.env.CAPOS_API || 'http://localhost:5001').replace(/\/$/, '');
+const CAPOS_TOKEN = process.env.CAPOS_TOKEN || '';
 const BRIDGE_POLL_MS = parseInt(process.env.BRIDGE_POLL_MS || '15000', 10);
 
 console.log('====================================================');
-console.log('⚡  BILLGURU AI — TALLYPRIME LOCAL DESKTOP BRIDGE');
+console.log('⚡  CAP OS — TALLYPRIME LOCAL DESKTOP BRIDGE');
 console.log('====================================================');
 console.log(`📡 Probing local TallyPrime XML Server at: http://${TALLY_HOST}:${TALLY_PORT}`);
-console.log(`🌐 Connected BillGuru AI Cloud Endpoint: ${BILLGURU_API}`);
-console.log(`🔑 Auth Token Configured: ${BILLGURU_TOKEN ? 'Yes' : 'No (set BILLGURU_TOKEN to enable auto-sync)'}\n`);
+console.log(`🌐 Connected CAP OS Cloud Endpoint: ${CAPOS_API}`);
+console.log(`🔑 Auth Token Configured: ${CAPOS_TOKEN ? 'Yes' : 'No (set CAPOS_TOKEN to enable auto-sync)'}\n`);
 
 // 1. Check TallyPrime Connectivity
 function checkTallyConnection() {
@@ -89,15 +89,15 @@ function postToTally(xmlPayload) {
   });
 }
 
-// 3. Pull pending vouchers from BillGuru AI Cloud and push to local TallyPrime
+// 3. Pull pending vouchers from CAP OS Cloud and push to local TallyPrime
 async function syncPendingBatches() {
-  if (!BILLGURU_TOKEN) return { synced: 0, skipped: true };
+  if (!CAPOS_TOKEN) return { synced: 0, skipped: true };
 
-  const res = await fetch(`${BILLGURU_API}/api/tally/bridge/pending`, {
-    headers: { Authorization: `Bearer ${BILLGURU_TOKEN}` }
+  const res = await fetch(`${CAPOS_API}/api/tally/bridge/pending`, {
+    headers: { Authorization: `Bearer ${CAPOS_TOKEN}` }
   });
   if (!res.ok) {
-    throw new Error(`BillGuru pending fetch failed (${res.status})`);
+    throw new Error(`CAP OS pending fetch failed (${res.status})`);
   }
   const data = await res.json();
   const batches = data.batches || [];
@@ -108,11 +108,11 @@ async function syncPendingBatches() {
     const tallyReply = await postToTally(batch.xml_payload);
     const hasLineError = /<LINEERROR>/i.test(tallyReply) || /<ERRORS>\s*[1-9]\d*\s*<\/ERRORS>/i.test(tallyReply);
 
-    await fetch(`${BILLGURU_API}/api/tally/bridge/ack`, {
+    await fetch(`${CAPOS_API}/api/tally/bridge/ack`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${BILLGURU_TOKEN}`
+        Authorization: `Bearer ${CAPOS_TOKEN}`
       },
       body: JSON.stringify({
         invoice_ids: batch.invoice_ids,
