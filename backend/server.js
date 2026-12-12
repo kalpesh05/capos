@@ -139,9 +139,13 @@ app.get('/api/health/readiness', (req, res) => {
   });
 });
 
-// Fail fast with 503 if live database is unavailable (never serve silent mock data)
+// Fail fast with 503 if live database is unavailable (never serve silent mock data in production)
 app.use('/api', (req, res, next) => {
-  if (req.path === '/health') return next();
+  if (req.path === '/health' || req.path === '/health/readiness') return next();
+  if (process.env.ALLOW_MOCK_DB === 'true' && process.env.NODE_ENV !== 'production') {
+    isDbMockMode = true;
+    return next();
+  }
   if (!dbPool || dbConnectionError) {
     return res.status(503).json({
       error: 'Live database unavailable. Please check TiDB/MySQL connection settings.',
@@ -193,8 +197,12 @@ const mockDb = {
     { id: 4, name: 'New Gen Traders', gstin: '24QRSTU3456V4Z0', is_demo: true, whatsapp_number: '9456789012', onboarding_status: 'invited' }
   ],
   businesses: [
-    { id: 5, name: 'Kalpesh Enterprises', gstin: '24KLPSH1234F1Z8', ca_id: 1, whatsapp_number: '9925556541', onboarding_status: 'active' },
-    { id: 6, name: 'Apex Supermall & Hypermarket', gstin: '24APEXX8888A1Z5', ca_id: 1, whatsapp_number: '9825011223', onboarding_status: 'active' }
+    { id: 1, name: 'Meena Kirana Store', gstin: '24ABCDE1234F1Z5', ca_id: 2, whatsapp_number: '9123456789', onboarding_status: 'active', monthly_invoices_count: 14 },
+    { id: 2, name: 'Sharma Electronics', gstin: '24FGHIJ5678K2Z3', ca_id: 2, whatsapp_number: '9234567890', onboarding_status: 'active', monthly_invoices_count: 28 },
+    { id: 3, name: 'Patel Textiles', gstin: '24KLMNO9012P3Z1', ca_id: 2, whatsapp_number: '9345678901', onboarding_status: 'active', monthly_invoices_count: 105 },
+    { id: 4, name: 'New Gen Traders', gstin: '24QRSTU3456V4Z0', ca_id: 2, whatsapp_number: '9456789012', onboarding_status: 'invited', monthly_invoices_count: 9 },
+    { id: 5, name: 'Kalpesh Enterprises', gstin: '24KLPSH1234F1Z8', ca_id: 2, whatsapp_number: '9925556541', onboarding_status: 'active', monthly_invoices_count: 42 },
+    { id: 6, name: 'Apex Supermall & Hypermarket', gstin: '24APEXX8888A1Z5', ca_id: 2, whatsapp_number: '9825011223', onboarding_status: 'active', monthly_invoices_count: 67 }
   ],
   business_links: [],
   invoices: [
@@ -1399,7 +1407,7 @@ function authenticateToken(req, res, next) {
     }
 
     // Verify user is not deleted and resiliently enrich req.user with phone & firm_name from DB
-    if (!isDbMockMode && decoded && decoded.id) {
+    if (!isDbMockMode && dbPool && decoded && decoded.id) {
       try {
         const [uRows] = await dbPool.query(
           'SELECT phone, firm_name, role, status, deleted_at FROM accountants WHERE id = ?',
@@ -3228,7 +3236,7 @@ async function canAccessBusiness(req, business) {
 
   let isLinked = false;
   if (userId) {
-    if (isDbMockMode) {
+    if (isDbMockMode || !dbPool) {
       isLinked = (mockDb.business_links || []).some(
         l => Number(l.business_id) === Number(business.id) && Number(l.user_id) === Number(userId) && (!l.status || l.status === 'active')
       );

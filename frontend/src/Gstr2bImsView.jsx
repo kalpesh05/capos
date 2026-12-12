@@ -509,7 +509,7 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
               ) : (
                 filteredItems.map((item, idx) => (
                   <tr
-                    key={item.id || idx}
+                    key={`${item.id || 'ims'}-${item.invoice_number || idx}-${idx}`}
                     onClick={() => setFocusedIdx(idx)}
                     className={`hover:bg-slate-50 ${selectedIds.has(item.id) ? 'bg-teal-50/40' : ''} ${idx === focusedIdx ? 'ring-2 ring-inset ring-teal-500/60' : ''}`}
                   >

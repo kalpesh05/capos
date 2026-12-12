@@ -325,7 +325,7 @@ export default function MasterBillRegisterView({
 
   useEffect(() => {
     fetchMasterRegister();
-  }, [dateFilter, customDate, statusFilter, business?.id, magicToken, allInvoices]);
+  }, [dateFilter, customDate, statusFilter, business?.id, magicToken, allInvoices.length]);
 
   // Toggle row expand for multi-page invoices
   const toggleRowExpand = (id) => {
