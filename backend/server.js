@@ -43,6 +43,7 @@ const createPracticeBillingRouter = require('./routes/practiceBilling');
 const createExcelMapperRouter = require('./routes/excelMapper');
 const createGspImsRouter = require('./routes/gspIms');
 const createStaffTimerRouter = require('./routes/staffTimer');
+const createV2ComplianceRouter = require('./routes/v2Compliance');
 const inventoryBrain = null;
 const {
   evaluateSection175Eligibility,
@@ -6969,6 +6970,15 @@ app.use('/api/gsp', createGspImsRouter({
 
 // Per-Client Staff Timer Router
 app.use('/api/staff-timer', createStaffTimerRouter({
+  getDbPool: () => dbPool,
+  getIsDbMockMode: () => isDbMockMode,
+  mockDb,
+  authenticateToken,
+  canAccessBusiness
+}));
+
+// P2 v2 Compliance Router (Multi-GSTIN, E-Commerce TCS, GSTR-9/9C Annual Tie-Out)
+app.use('/api/v2', createV2ComplianceRouter({
   getDbPool: () => dbPool,
   getIsDbMockMode: () => isDbMockMode,
   mockDb,

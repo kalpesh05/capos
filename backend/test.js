@@ -1956,6 +1956,84 @@ it('should start, auto-switch, stop, and summarize Per-Client Staff Timer logs',
   assert.strictEqual(sumRes.body.active_timer, null);
 });
 
+console.log('\n📦 Section 27: P2 v2 — Multi-GSTIN PAN Matrix, E-Commerce TCS & GSTR-9/9C Annual Tie-Out');
+
+it('should consolidate multi-GSTIN entities by PAN, reconcile GSTR-8 TCS, and build 12-month GSTR-9 tie-out', async () => {
+  const createV2ComplianceRouter = require('./routes/v2Compliance');
+  const localMockDb = {
+    businesses: [
+      { id: 1, name: 'Apex D2C Gujarat', gstin: '24AAACA1111A1Z5', ca_id: 2 },
+      { id: 2, name: 'Apex D2C Maharashtra', gstin: '27AAACA1111A1Z1', ca_id: 2 }
+    ],
+    invoices: [
+      { id: 1, business_id: 1, voucher_type: 'sales', invoice_date: '2026-07-10', taxable_amount: 420000, cgst_amount: 37800, sgst_amount: 37800, igst_amount: 0, is_itc_eligible: true },
+      { id: 2, business_id: 1, voucher_type: 'purchase', invoice_date: '2026-07-12', taxable_amount: 100000, cgst_amount: 9000, sgst_amount: 9000, igst_amount: 0, is_itc_eligible: true },
+      { id: 3, business_id: 2, voucher_type: 'purchase', invoice_date: '2026-07-15', taxable_amount: 50000, cgst_amount: 4500, sgst_amount: 4500, igst_amount: 0, is_itc_eligible: false }
+    ],
+    gstr2b_records: [
+      { id: 11, business_id: 1, filing_period: '072026', invoice_date: '2026-07-12', cgst_amount: 9000, sgst_amount: 9000, igst_amount: 0 }
+    ]
+  };
+
+  const mockAuth = (req, _res, next) => {
+    req.user = { id: 2, name: 'CA Rajesh Shah', role: 'partner_ca' };
+    req.role = 'partner_ca';
+    req.ca = { id: 2 };
+    next();
+  };
+
+  const v2Router = createV2ComplianceRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true
+  });
+
+  const dispatch = async (method, path, { body = {}, query = {} } = {}) => {
+    let statusCode = 200;
+    let payload = null;
+    let textPayload = null;
+    const req = { method: method.toUpperCase(), url: path, path, headers: {}, body, query, params: {} };
+    await new Promise((resolve, reject) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        setHeader() { return this; },
+        json(data) { payload = data; resolve(); return this; },
+        send(data) { textPayload = data; resolve(); return this; }
+      };
+      v2Router.handle(req, res, (err) => (err ? reject(err) : resolve()));
+    });
+    return { status: statusCode, body: payload, text: textPayload };
+  };
+
+  // 1. Multi-GSTIN PAN Matrix groups both states under AAACA1111A
+  const panRes = await dispatch('get', '/multi-gstin/summary');
+  assert.strictEqual(panRes.status, 200);
+  assert.strictEqual(panRes.body.pan_count, 1);
+  assert.strictEqual(panRes.body.pan_groups[0].pan, 'AAACA1111A');
+  assert.strictEqual(panRes.body.pan_groups[0].entity_count, 2);
+
+  // 2. E-Commerce TCS reconciliation (Amazon 0.5% on ₹4,20,000 = ₹2,100)
+  const tcsRes = await dispatch('post', '/ecommerce-tcs/reconcile', {
+    body: { business_id: 1, marketplace: 'Amazon', tcs_rate: 0.5 }
+  });
+  assert.strictEqual(tcsRes.status, 200);
+  assert.strictEqual(tcsRes.body.reconciliation.status, 'RECONCILED');
+  assert.strictEqual(tcsRes.body.reconciliation.portal_tcs_credit, 2100);
+
+  // 3. 12-Month GSTR-9/9C Annual Tie-Out + CSV Export
+  const g9Res = await dispatch('get', '/gstr9/tie-out/1', { query: { fy: '2026-27' } });
+  assert.strictEqual(g9Res.status, 200);
+  assert.strictEqual(g9Res.body.report.months.length, 12);
+  assert.strictEqual(g9Res.body.report.totals.gstr2b_available_itc, 18000);
+  assert.strictEqual(g9Res.body.report.totals.table_8d_variance, 0);
+
+  const csvRes = await dispatch('get', '/gstr9/tie-out/1/export-csv', { query: { fy: '2026-27' } });
+  assert.strictEqual(csvRes.status, 200);
+  assert.ok(csvRes.text.includes('Jul 2026,072026,420000'));
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);
