@@ -367,6 +367,7 @@ function createGspImsRouter({
         filing_period: fp,
         summary,
         ims_counts: imsCounts,
+        missing_in_2b: buckets.in_books_missing_in_2b || [],
         items
       });
     } catch (err) {

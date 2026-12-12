@@ -42,6 +42,7 @@ const createPortalUploadRouter = require('./routes/portalUpload');
 const createPracticeBillingRouter = require('./routes/practiceBilling');
 const createExcelMapperRouter = require('./routes/excelMapper');
 const createGspImsRouter = require('./routes/gspIms');
+const createStaffTimerRouter = require('./routes/staffTimer');
 const inventoryBrain = null;
 const {
   evaluateSection175Eligibility,
@@ -6964,6 +6965,15 @@ app.use('/api/gsp', createGspImsRouter({
   authenticateToken,
   canAccessBusiness,
   logCaAuditAction
+}));
+
+// Per-Client Staff Timer Router
+app.use('/api/staff-timer', createStaffTimerRouter({
+  getDbPool: () => dbPool,
+  getIsDbMockMode: () => isDbMockMode,
+  mockDb,
+  authenticateToken,
+  canAccessBusiness
 }));
 
 // 4D. GET Complete ICAI SA 230 Audit Documentation Package Export

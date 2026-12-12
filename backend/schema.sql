@@ -264,6 +264,21 @@ CREATE TABLE IF NOT EXISTS gstr2b_invoices (
   INDEX idx_supplier_inv (supplier_gstin, invoice_number)
 );
 
+CREATE TABLE IF NOT EXISTS staff_time_logs (
+  id INT PRIMARY KEY AUTO_INCREMENT,
+  ca_id INT NOT NULL,
+  business_id INT NOT NULL,
+  user_id INT NOT NULL,
+  user_name VARCHAR(120) NULL,
+  user_role VARCHAR(40) NULL,
+  task_type VARCHAR(60) DEFAULT 'GST_COMPLIANCE',
+  started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  ended_at TIMESTAMP NULL,
+  duration_seconds INT DEFAULT 0,
+  status ENUM('running', 'completed') DEFAULT 'running',
+  INDEX idx_staff_timer_biz (ca_id, business_id)
+);
+
 CREATE TABLE IF NOT EXISTS ca_firm_settings (
   id INT PRIMARY KEY AUTO_INCREMENT,
   accountant_id INT NOT NULL UNIQUE,

@@ -176,9 +176,40 @@ function setupBankStatementRoutes(app, authenticateToken) {
     });
   });
 
-  // 2. POST Parse Bank Statement Text / Uploaded PDF Narration Engine
+  // 2. POST Parse Bank Statement Text / Uploaded PDF Narration Engine (with Password-Unlock check)
   app.post('/api/bank-statements/parse', authenticateToken, (req, res) => {
-    const { raw_text, bank_name = 'HDFC Bank Current Account', business_id = 1 } = req.body;
+    const {
+      raw_text,
+      bank_name = 'HDFC Bank Current Account',
+      business_id = 1,
+      file_name = '',
+      file_base64 = '',
+      pdf_password = ''
+    } = req.body || {};
+
+    // Detect password-protected Bank Statement PDF
+    let isEncryptedPdf = false;
+    if (file_base64) {
+      const cleanB64 = String(file_base64).includes(',') ? String(file_base64).split(',')[1] : String(file_base64);
+      const pdfBytes = Buffer.from(cleanB64, 'base64');
+      const headerStr = pdfBytes.toString('latin1');
+      if (headerStr.includes('/Encrypt')) {
+        isEncryptedPdf = true;
+      }
+    }
+    if (/locked|protected|encrypted/i.test(String(file_name))) {
+      isEncryptedPdf = true;
+    }
+
+    if (isEncryptedPdf && !String(pdf_password || '').trim()) {
+      return res.status(422).json({
+        success: false,
+        requires_password: true,
+        file_name,
+        bank_name,
+        error: `Password required to unlock "${file_name || 'Bank Statement PDF'}". Enter your bank PDF password (e.g. Customer ID, PAN, or DOB).`
+      });
+    }
 
     // Intelligent Indian Narration NLP & Regex Parser
     function parseNarration(narration, amt, isDebit) {

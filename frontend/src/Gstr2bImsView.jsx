@@ -13,6 +13,9 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
   const [pollingAll, setPollingAll] = useState(false);
   const [pollJob, setPollJob] = useState(null);
   const [noticeAlerts, setNoticeAlerts] = useState([]);
+  const [showNudgeModal, setShowNudgeModal] = useState(false);
+  const [nudgeRows, setNudgeRows] = useState([]);
+  const [sendingNudges, setSendingNudges] = useState(false);
 
   const loadAll = async () => {
     if (!selectedBusiness?.id) return;
@@ -200,6 +203,67 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
     }
   };
 
+  const openBatchNudgeModal = async () => {
+    const missing = imsData?.missing_in_2b || [];
+    if (missing.length === 0) {
+      showToast?.('No "Missing in 2B" invoices to nudge vendors for.', 'info');
+      return;
+    }
+    try {
+      const res = await authFetch('/gstr2b/nudge-vendors-batch', {
+        method: 'POST',
+        body: JSON.stringify({
+          business_id: selectedBusiness.id,
+          client_name: selectedBusiness.name,
+          missing_invoices: missing
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setNudgeRows(
+          (data.nudges || []).map((n, i) => ({
+            ...n,
+            id: `${n.vendor_gstin || i}`,
+            whatsapp_phone: n.whatsapp_phone || '',
+            email: n.email || '',
+            sent: false
+          }))
+        );
+        setShowNudgeModal(true);
+      }
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    }
+  };
+
+  const sendAllBatchNudges = async () => {
+    setSendingNudges(true);
+    let sentCount = 0;
+    try {
+      for (const row of nudgeRows) {
+        await authFetch('/gstr2b/nudge-vendor', {
+          method: 'POST',
+          body: JSON.stringify({
+            business_id: selectedBusiness.id,
+            vendor_name: row.vendor_name,
+            vendor_gstin: row.vendor_gstin,
+            vendor_phone: row.whatsapp_phone,
+            vendor_email: row.email,
+            tax_amount: row.total_tax_at_risk,
+            invoices: row.invoices
+          })
+        });
+        sentCount++;
+      }
+      setNudgeRows((prev) => prev.map((r) => ({ ...r, sent: true })));
+      showToast?.(`Dispatched ${sentCount} consolidated vendor nudge(s) (WhatsApp + Email)!`, 'success');
+    } catch (err) {
+      showToast?.(err.message, 'error');
+    } finally {
+      setSendingNudges(false);
+    }
+  };
+
   if (!selectedBusiness) {
     return (
       <div className="bg-white rounded-2xl border border-slate-200 p-6 text-xs text-slate-500">
@@ -245,6 +309,13 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
               className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold"
             >
               Sync Client via GSP
+            </button>
+            <button
+              type="button"
+              onClick={openBatchNudgeModal}
+              className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold"
+            >
+              Send All Batch Nudges ({imsData?.summary?.missing_in_2b_count || 0})
             </button>
             <button
               type="button"
@@ -486,6 +557,80 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
           </table>
         </div>
       </div>
+
+      {/* 1-Click Batch Vendor Nudge Modal (WhatsApp + Email) */}
+      {showNudgeModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-5 space-y-4 shadow-2xl text-xs max-h-[85vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Batch Vendor Nudges (Missing in 2B) — {selectedBusiness.name}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Edit supplier WhatsApp / Email contacts and dispatch consolidated Section 16(2)(aa) reminders.
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowNudgeModal(false)} className="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+            </div>
+
+            <div className="overflow-y-auto space-y-3 flex-1 pr-1">
+              {nudgeRows.map((row, idx) => (
+                <div key={row.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="font-bold text-slate-900">{row.vendor_name}</span>
+                      <span className="ml-2 font-mono text-[11px] text-slate-500">{row.vendor_gstin}</span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">
+                      At-Risk ITC: ₹{Number(row.total_tax_at_risk || 0).toLocaleString('en-IN')} ({row.invoices?.length || 0} inv)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Vendor WhatsApp (+91...)"
+                      value={row.whatsapp_phone}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNudgeRows((prev) => prev.map((r, i) => (i === idx ? { ...r, whatsapp_phone: val } : r)));
+                      }}
+                      className="rounded-lg border-slate-300 text-xs bg-white"
+                    />
+                    <input
+                      type="email"
+                      placeholder="Vendor Accounts Email"
+                      value={row.email}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNudgeRows((prev) => prev.map((r, i) => (i === idx ? { ...r, email: val } : r)));
+                      }}
+                      className="rounded-lg border-slate-300 text-xs bg-white"
+                    />
+                  </div>
+                  {row.sent && (
+                    <div className="text-[11px] font-bold text-emerald-700">Dispatched via WhatsApp + Email</div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" onClick={() => setShowNudgeModal(false)} className="px-3 py-1.5 rounded-lg border border-slate-300 font-semibold">
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={sendingNudges || nudgeRows.length === 0}
+                onClick={sendAllBatchNudges}
+                className="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold disabled:opacity-50"
+              >
+                {sendingNudges ? 'Sending...' : `Send All ${nudgeRows.length} Batch Nudges`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

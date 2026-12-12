@@ -47,6 +47,8 @@ export default function App() {
     notice_reply_fee: 2500,
     gst_filing_fee: 1500
   });
+  const [activeTimer, setActiveTimer] = useState(null);
+  const [timerElapsedSec, setTimerElapsedSec] = useState(0);
 
   const showToast = (message, type = 'info') => {
     setToast({ message, type });
@@ -81,8 +83,62 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (token) loadWorkspaceData();
+    if (token) {
+      loadWorkspaceData();
+      authFetch('/staff-timer/summary')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.active_timer) setActiveTimer(d.active_timer);
+        })
+        .catch(() => {});
+    }
   }, [token]);
+
+  useEffect(() => {
+    if (!activeTimer?.started_at) {
+      setTimerElapsedSec(0);
+      return;
+    }
+    const tick = () => {
+      const sec = Math.max(0, Math.floor((Date.now() - new Date(activeTimer.started_at).getTime()) / 1000));
+      setTimerElapsedSec(sec);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [activeTimer]);
+
+  const toggleStaffTimer = async () => {
+    if (!selectedBusiness?.id) return;
+    if (activeTimer) {
+      const res = await authFetch('/staff-timer/stop', {
+        method: 'POST',
+        body: JSON.stringify({ timer_id: activeTimer.id })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setActiveTimer(null);
+        showToast(`Logged ${Math.max(1, Math.round((data.timer?.duration_seconds || 0) / 60))} min for ${activeTimer.business_name || selectedBusiness.name}`, 'success');
+      }
+    } else {
+      const res = await authFetch('/staff-timer/start', {
+        method: 'POST',
+        body: JSON.stringify({ business_id: selectedBusiness.id, task_type: activeView.toUpperCase() })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setActiveTimer(data.timer);
+        showToast(`Started timer for ${selectedBusiness.name}`, 'info');
+      }
+    }
+  };
+
+  const formatTimer = (sec) => {
+    const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+    const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  };
 
   useEffect(() => {
     const onKey = (e) => {
@@ -278,14 +334,29 @@ export default function App() {
               ))}
             </select>
           </div>
-          <input
-            id="capos-client-search"
-            type="text"
-            placeholder="Quick find client / GSTIN (Cmd+K)..."
-            value={clientSearch}
-            onChange={(e) => setClientSearch(e.target.value)}
-            className="rounded-lg border-slate-300 text-xs w-64"
-          />
+          <div className="flex items-center gap-2">
+            {selectedBusiness && (
+              <button
+                type="button"
+                onClick={toggleStaffTimer}
+                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors ${
+                  activeTimer
+                    ? 'bg-rose-50 border-rose-300 text-rose-800 animate-pulse'
+                    : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {activeTimer ? `■ ${formatTimer(timerElapsedSec)} (${activeTimer.business_name?.slice(0, 12)})` : '▶ Start Timer'}
+              </button>
+            )}
+            <input
+              id="capos-client-search"
+              type="text"
+              placeholder="Quick find client / GSTIN (Cmd+K)..."
+              value={clientSearch}
+              onChange={(e) => setClientSearch(e.target.value)}
+              className="rounded-lg border-slate-300 text-xs w-64"
+            />
+          </div>
         </header>
 
         {toast && (

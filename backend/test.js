@@ -1840,6 +1840,122 @@ it('should auto-create UNBILLED_DRAFT on Notice finalize (idempotent), configure
   assert.strictEqual(commitRes.body.overage_bill_created.base_amount, 25);
 });
 
+console.log('\n📦 Section 26: Remaining P0/P1 Gaps — Bank PDF Unlock & Per-Client Staff Timer');
+
+it('should require password for encrypted Bank PDF and unlock when pdf_password is supplied', async () => {
+  const { app } = require('./server');
+  const jwt = require('jsonwebtoken');
+  const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
+  const partnerJwt = jwt.sign({ id: 2, name: 'CA Rajesh Shah', role: 'partner_ca' }, JWT_SECRET);
+
+  const layer = app._router.stack.find(
+    l => l.route && l.route.path === '/api/bank-statements/parse' && l.route.methods.post
+  );
+  const callParse = async (body) => {
+    let statusCode = 200;
+    let payload = null;
+    const req = {
+      method: 'POST',
+      url: '/api/bank-statements/parse',
+      headers: { authorization: `Bearer ${partnerJwt}` },
+      body,
+      query: {},
+      params: {}
+    };
+    await new Promise((resolve) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        json(data) { payload = data; resolve(); return this; }
+      };
+      let idx = 0;
+      const runNext = () => {
+        const stackLayer = layer.route.stack[idx++];
+        if (!stackLayer) return resolve();
+        Promise.resolve(stackLayer.handle(req, res, runNext)).catch(() => resolve());
+      };
+      runNext();
+    });
+    return { status: statusCode, body: payload };
+  };
+
+  const encryptedPdfB64 = Buffer.from('%PDF-1.4\n1 0 obj << /Encrypt 2 0 R >> endobj', 'latin1').toString('base64');
+
+  const lockedRes = await callParse({
+    business_id: 1,
+    bank_name: 'HDFC Bank Current Account',
+    file_name: 'hdfc_stmt.pdf',
+    file_base64: encryptedPdfB64
+  });
+  assert.strictEqual(lockedRes.status, 422);
+  assert.strictEqual(lockedRes.body.requires_password, true);
+
+  const unlockedRes = await callParse({
+    business_id: 1,
+    bank_name: 'HDFC Bank Current Account',
+    file_name: 'hdfc_stmt.pdf',
+    file_base64: encryptedPdfB64,
+    pdf_password: 'CUST12345'
+  });
+  assert.strictEqual(unlockedRes.status, 200);
+  assert.strictEqual(unlockedRes.body.success, true);
+  assert.ok(unlockedRes.body.transactions.length > 0);
+});
+
+it('should start, auto-switch, stop, and summarize Per-Client Staff Timer logs', async () => {
+  const createStaffTimerRouter = require('./routes/staffTimer');
+  const localMockDb = {
+    businesses: [
+      { id: 1, name: 'Client A', ca_id: 2 },
+      { id: 2, name: 'Client B', ca_id: 2 }
+    ],
+    staff_time_logs: []
+  };
+  const mockAuth = (req, _res, next) => {
+    req.user = { id: 3, name: 'Karan Article', role: 'article_assistant' };
+    req.role = 'article_assistant';
+    req.ca = { id: 2 };
+    next();
+  };
+  const timerRouter = createStaffTimerRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true
+  });
+  const dispatch = async (method, path, body = {}) => {
+    let statusCode = 200;
+    let payload = null;
+    const req = { method: method.toUpperCase(), url: path, path, headers: {}, body, query: {}, params: {} };
+    await new Promise((resolve, reject) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        json(data) { payload = data; resolve(); return this; }
+      };
+      timerRouter.handle(req, res, (err) => (err ? reject(err) : resolve()));
+    });
+    return { status: statusCode, body: payload };
+  };
+
+  const s1 = await dispatch('post', '/start', { business_id: 1, task_type: '2B_RECON' });
+  assert.strictEqual(s1.status, 200);
+  assert.strictEqual(s1.body.timer.status, 'running');
+
+  // Starting on Client B auto-stops Client A
+  const s2 = await dispatch('post', '/start', { business_id: 2, task_type: 'EXCEL_MAP' });
+  assert.strictEqual(s2.status, 200);
+  assert.strictEqual(localMockDb.staff_time_logs.filter(l => l.status === 'running').length, 1);
+
+  const stopRes = await dispatch('post', '/stop', { timer_id: s2.body.timer.id });
+  assert.strictEqual(stopRes.status, 200);
+  assert.strictEqual(stopRes.body.timer.status, 'completed');
+
+  const sumRes = await dispatch('get', '/summary');
+  assert.strictEqual(sumRes.status, 200);
+  assert.strictEqual(sumRes.body.by_business.length, 2);
+  assert.strictEqual(sumRes.body.active_timer, null);
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);

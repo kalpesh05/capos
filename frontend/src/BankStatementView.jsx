@@ -17,6 +17,10 @@ export default function BankStatementView({
   const [showXmlModal, setShowXmlModal] = useState(false);
   const [xmlContent, setXmlContent] = useState('');
   const [pushingToTally, setPushingToTally] = useState(false);
+  const [showPdfUnlockModal, setShowPdfUnlockModal] = useState(false);
+  const [pendingPdfPayload, setPendingPdfPayload] = useState(null);
+  const [pdfPassword, setPdfPassword] = useState('');
+  const [pdfUnlockError, setPdfUnlockError] = useState('');
 
   const currentBusiness = selectedBusiness || businesses[0] || null;
 
@@ -80,6 +84,79 @@ export default function BankStatementView({
     } finally {
       setLoading(false);
     }
+  };
+
+  const submitPdfParse = async (payload, password = '') => {
+    setLoading(true);
+    setPdfUnlockError('');
+    try {
+      const res = await authFetch(`${API_BASE_URL}/bank-statements/parse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          pdf_password: password || undefined
+        })
+      });
+      const data = await res.json();
+      if (res.status === 422 && data.requires_password) {
+        setPendingPdfPayload(payload);
+        setShowPdfUnlockModal(true);
+        if (password) setPdfUnlockError(data.error || 'Incorrect password');
+        return;
+      }
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to parse bank PDF', 'error');
+        return;
+      }
+      setStatementData(prev => ({
+        ...prev,
+        bank_name: payload.bank_name,
+        transactions: data.transactions,
+        metrics: {
+          ...prev?.metrics,
+          total_transactions: data.transactions.length,
+          auto_mapped_count: data.transactions.filter(t => t.status === 'auto_matched').length,
+          needs_review_count: data.transactions.filter(t => t.status === 'needs_review').length
+        }
+      }));
+      setShowPdfUnlockModal(false);
+      setPendingPdfPayload(null);
+      setPdfPassword('');
+      showToast(
+        password
+          ? `Unlocked & parsed ${data.transactions.length} entries from ${payload.file_name}`
+          : `Parsed ${data.transactions.length} entries from ${payload.file_name}`,
+        'success'
+      );
+    } catch (err) {
+      showToast('Error parsing PDF: ' + err.message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBankPdfUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !currentBusiness?.id) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const b64 = result.includes(',') ? result.split(',')[1] : result;
+      const bankName = activeBank === 'HDFC'
+        ? 'HDFC Bank Current Account'
+        : activeBank === 'ICICI'
+          ? 'ICICI Smart Business Account'
+          : 'State Bank of India Current A/c';
+      submitPdfParse({
+        business_id: currentBusiness.id,
+        bank_name: bankName,
+        file_name: file.name,
+        file_base64: b64
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   // Quick Accept / Verify Transaction
@@ -227,6 +304,11 @@ export default function BankStatementView({
               {bank} Current A/c
             </button>
           ))}
+          <label className="min-h-[44px] px-3.5 py-2 rounded-xl text-ui-badge font-bold border border-dashed border-brand text-brand bg-brand-soft/40 hover:bg-brand-soft cursor-pointer inline-flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-[16px]">upload_file</span>
+            <span>Upload Bank PDF</span>
+            <input type="file" accept=".pdf" onChange={handleBankPdfUpload} className="hidden" />
+          </label>
           <div className="sm:ml-auto flex items-center gap-2 text-ui-badge text-status-safe font-semibold">
             <span className="w-2 h-2 rounded-full bg-status-safe" />
             <span>Tally Port 9000 Online</span>
@@ -559,6 +641,70 @@ export default function BankStatementView({
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {/* Bank PDF Password-Unlock Modal */}
+      {showPdfUnlockModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (pendingPdfPayload) submitPdfParse(pendingPdfPayload, pdfPassword);
+            }}
+            className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-5 space-y-4 shadow-2xl text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-amber-600 text-[20px]">lock</span>
+                <h3 className="text-sm font-bold text-slate-900">Unlock Password-Protected Bank PDF</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setShowPdfUnlockModal(false); setPendingPdfPayload(null); setPdfPassword(''); }}
+                className="text-slate-400 hover:text-slate-700 font-bold"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-slate-600">
+              File: <strong className="font-mono">{pendingPdfPayload?.file_name}</strong>
+              <br />
+              Common formats: HDFC (Customer ID), ICICI (First 4 letters + DDMM), SBI (Account/Mobile).
+            </p>
+            {pdfUnlockError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                {pdfUnlockError}
+              </div>
+            )}
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">PDF Password</label>
+              <input
+                type="password"
+                required
+                autoFocus
+                placeholder="Enter Bank PDF password..."
+                value={pdfPassword}
+                onChange={(e) => setPdfPassword(e.target.value)}
+                className="w-full rounded-lg border-slate-300 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => { setShowPdfUnlockModal(false); setPendingPdfPayload(null); setPdfPassword(''); }}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={loading || !pdfPassword.trim()}
+                className="px-4 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold disabled:opacity-50"
+              >
+                {loading ? 'Unlocking...' : 'Unlock & Parse PDF'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
