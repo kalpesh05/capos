@@ -39,11 +39,12 @@ export default function PracticeBillingView({ businesses = [], apiFetch, showToa
 
   useEffect(() => {
     loadEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterStatus]);
 
   useEffect(() => {
-    if (!form.business_id && businesses.length > 0) {
-      setForm(prev => ({ ...prev, business_id: businesses[0].id }));
+    if (businesses.length > 0) {
+      setForm(prev => (prev.business_id ? prev : { ...prev, business_id: businesses[0].id }));
     }
   }, [businesses]);
 

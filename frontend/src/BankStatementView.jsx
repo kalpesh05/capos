@@ -43,6 +43,7 @@ export default function BankStatementView({
 
   useEffect(() => {
     loadStatement();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentBusiness?.id]);
 
   // Handle parsing a sample or new statement

@@ -47,7 +47,7 @@ export default function TallySyncAndMappingView({
         console.error(e);
       }
     })();
-  }, [selectedBusiness?.id]);
+  }, [selectedBusiness?.id, authFetch]);
 
   const handleSaveMapping = async (e) => {
     e.preventDefault();

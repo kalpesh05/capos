@@ -47,7 +47,8 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
 
   useEffect(() => {
     loadData();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authFetch]);
 
   const exportSa230Package = async () => {
     const res = await authFetch('/ca/audit-papers/export');

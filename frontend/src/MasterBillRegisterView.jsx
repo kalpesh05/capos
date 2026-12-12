@@ -255,6 +255,7 @@ export default function MasterBillRegisterView({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invoices, focusedRowIdx, selectedIds, isPartnerOrAdmin]);
 
   // Fetch Invoices from Master Register API with resilient fallback
@@ -325,6 +326,7 @@ export default function MasterBillRegisterView({
 
   useEffect(() => {
     fetchMasterRegister();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateFilter, customDate, statusFilter, business?.id, magicToken, allInvoices.length]);
 
   // Toggle row expand for multi-page invoices

@@ -21,6 +21,7 @@ export function NoticeCopilotContainer({ selectedBusiness, businesses, user, aut
 
   useEffect(() => {
     loadNotices();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBusiness?.id]);
 
   const handleGenerateNoticeReply = async (noticeId) => {
@@ -138,6 +139,7 @@ export function Rule37TrackerContainer({ selectedBusiness, businesses, authFetch
 
   useEffect(() => {
     loadCompliance(rule37BizId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rule37BizId]);
 
   const handleExportForm3cdCsv = async () => {

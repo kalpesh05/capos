@@ -39,6 +39,7 @@ export default function AnnualAndTcsView({ selectedBusiness, authFetch, showToas
   useEffect(() => {
     if (tab === 'gstr9') loadGstr9();
     if (tab === 'pan') loadPanMatrix();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, selectedBusiness?.id, fy]);
 
   const runTcsReconcile = async () => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import './App.css';
 
 const PracticeBillingView = lazy(() => import('./PracticeBillingView'));
@@ -65,7 +65,7 @@ export default function App() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const authFetch = async (pathOrUrl, options = {}) => {
+  const authFetch = useCallback(async (pathOrUrl, options = {}) => {
     const url = pathOrUrl.startsWith('http')
       ? pathOrUrl
       : `${API_BASE_URL}${pathOrUrl.startsWith('/api') ? pathOrUrl.slice(4) : pathOrUrl}`;
@@ -75,34 +75,30 @@ export default function App() {
       ...(options.headers || {}),
     };
     return fetch(url, { ...options, headers });
-  };
-
-  const loadWorkspaceData = async () => {
-    if (!token) return;
-    try {
-      const res = await authFetch('/businesses');
-      if (res.ok) {
-        const list = await res.json();
-        const arr = Array.isArray(list) ? list : (list.businesses || []);
-        setBusinesses(arr);
-        if (!selectedBusiness && arr.length > 0) setSelectedBusiness(arr[0]);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
+  }, [token]);
 
   useEffect(() => {
-    if (token) {
-      loadWorkspaceData();
-      authFetch('/staff-timer/summary')
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (d?.active_timer) setActiveTimer(d.active_timer);
-        })
-        .catch(() => {});
-    }
-  }, [token]);
+    if (!token) return;
+    (async () => {
+      try {
+        const res = await authFetch('/businesses');
+        if (res.ok) {
+          const list = await res.json();
+          const arr = Array.isArray(list) ? list : (list.businesses || []);
+          setBusinesses(arr);
+          setSelectedBusiness((prev) => prev || arr[0] || null);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    })();
+    authFetch('/staff-timer/summary')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.active_timer) setActiveTimer(d.active_timer);
+      })
+      .catch(() => {});
+  }, [token, authFetch]);
 
   useEffect(() => {
     if (!activeTimer?.started_at) {

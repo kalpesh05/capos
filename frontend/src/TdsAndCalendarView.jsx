@@ -28,7 +28,8 @@ export default function TdsAndCalendarView({ selectedBusiness, authFetch, showTo
 
   useEffect(() => {
     loadAll();
-  }, [selectedBusiness?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBusiness?.id, authFetch]);
 
   const handleRecordTds = async (e) => {
     e.preventDefault();

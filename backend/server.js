@@ -63,9 +63,15 @@ const app = express();
 const PORT = process.env.PORT || 5001;
 const JWT_SECRET = process.env.JWT_SECRET || 'billguru-super-secret-key-123';
 
-if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'billguru-super-secret-key-123')) {
-  console.error('🚨 [CRITICAL SECURITY FATAL] Refusing to start in production with default or missing JWT_SECRET.');
-  process.exit(1);
+if (process.env.NODE_ENV === 'production') {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'billguru-super-secret-key-123') {
+    console.error('🚨 [CRITICAL SECURITY FATAL] Refusing to start in production with default or missing JWT_SECRET.');
+    process.exit(1);
+  }
+  if (!process.env.GSP_VAULT_KEY) {
+    console.error('🚨 [CRITICAL SECURITY FATAL] Refusing to start in production without GSP_VAULT_KEY for AES-256 vault.');
+    process.exit(1);
+  }
 }
 
 // Security Headers & Cross-Origin

@@ -45,6 +45,7 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
   useEffect(() => {
     setSelectedIds(new Set());
     loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedBusiness?.id, filingPeriod]);
 
   const filteredItems = useMemo(() => {
@@ -131,6 +132,7 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filteredItems, focusedIdx, selectedIds, selectedBusiness?.id]);
 
   const handleSaveVault = async (e) => {
