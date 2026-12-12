@@ -10,6 +10,7 @@ const TallySyncAndMappingView = lazy(() => import('./TallySyncAndMappingView'));
 const Gstr2bImsView = lazy(() => import('./Gstr2bImsView'));
 const AnnualAndTcsView = lazy(() => import('./AnnualAndTcsView'));
 const PartnerGovernanceView = lazy(() => import('./PartnerGovernanceView'));
+const TdsAndCalendarView = lazy(() => import('./TdsAndCalendarView'));
 const NoticeCopilotContainer = lazy(() => import('./ComplianceContainers').then((m) => ({ default: m.NoticeCopilotContainer })));
 const Rule37TrackerContainer = lazy(() => import('./ComplianceContainers').then((m) => ({ default: m.Rule37TrackerContainer })));
 
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { id: 'rule37-43bh', label: 'Rule 37 & 43B(h) MSME', icon: 'schedule' },
   { id: 'notices', label: 'Notice Copilot (ASMT-10)', icon: 'gavel' },
   { id: 'annual-tcs', label: 'GSTR-9/9C & E-Com TCS', icon: 'assessment' },
+  { id: 'tds-calendar', label: 'Client TDS & Due Dates', icon: 'event_note' },
   { id: 'practice-billing', label: 'Practice Billing & 194J', icon: 'payments' },
   { id: 'tally-sync', label: 'TallyPrime Sync & Mapping', icon: 'sync' },
   { id: 'governance', label: 'Partner Governance & SA 230', icon: 'verified_user' },
@@ -45,7 +47,7 @@ export default function App() {
   const [clientSearch, setClientSearch] = useState('');
   const [toast, setToast] = useState(null);
 
-  const [reconData, setReconData] = useState(null);
+  const [_reconData, setReconData] = useState(null);
   const [tallyStatus, setTallyStatus] = useState(null);
   const [retainerModalBiz, setRetainerModalBiz] = useState(null);
   const [retainerForm, setRetainerForm] = useState({
@@ -495,6 +497,16 @@ export default function App() {
           {activeView === 'annual-tcs' && (
             <Suspense fallback={<div className="text-xs text-slate-400">Loading GSTR-9/9C &amp; E-Com TCS...</div>}>
               <AnnualAndTcsView
+                selectedBusiness={selectedBusiness}
+                authFetch={authFetch}
+                showToast={showToast}
+              />
+            </Suspense>
+          )}
+
+          {activeView === 'tds-calendar' && (
+            <Suspense fallback={<div className="text-xs text-slate-400">Loading Client TDS &amp; Due Dates...</div>}>
+              <TdsAndCalendarView
                 selectedBusiness={selectedBusiness}
                 authFetch={authFetch}
                 showToast={showToast}

@@ -2155,6 +2155,68 @@ it('should validate schema.sql parity and parse real multi-line bank statement t
   assert.strictEqual(pBody.transactions[1].type, 'CREDIT');
 });
 
+console.log('\n📦 Section 30: Client TDS (26Q/24Q & Challan 281) & CA Statutory Calendar');
+
+it('should record Client TDS deductions, mark Challan 281 deposited, and serve statutory calendar', async () => {
+  const createTdsAndCalendarRouter = require('./routes/tdsAndCalendar');
+  const localMockDb = {
+    businesses: [{ id: 1, name: 'Meena Kirana Store', ca_id: 2 }],
+    tds_deductions: []
+  };
+  const mockAuth = (req, _res, next) => {
+    req.user = { id: 2, name: 'CA Rajesh Shah', role: 'partner_ca' };
+    req.role = 'partner_ca';
+    next();
+  };
+  const router = createTdsAndCalendarRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true,
+    logCaAuditAction: async () => {}
+  });
+  const dispatch = async (method, path, body = {}) => {
+    let statusCode = 200;
+    let payload = null;
+    const req = { method: method.toUpperCase(), url: path, path, headers: {}, body, query: {}, params: {} };
+    await new Promise((resolve, reject) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        json(data) { payload = data; resolve(); return this; }
+      };
+      router.handle(req, res, (err) => (err ? reject(err) : resolve()));
+    });
+    return { status: statusCode, body: payload };
+  };
+
+  // 1. Record 194J Professional TDS (10% of 50,000 = 5,000)
+  const addRes = await dispatch('post', '/tds/1', {
+    deductee_name: 'ABC Legal Advisors',
+    deductee_pan: 'AAACA1234A',
+    section_code: '194J_PROF',
+    gross_amount: 50000
+  });
+  assert.strictEqual(addRes.status, 201);
+  assert.strictEqual(addRes.body.entry.tds_amount, 5000);
+  assert.strictEqual(addRes.body.entry.return_form, '26Q');
+
+  // 2. Mark Challan 281 deposited
+  const chRes = await dispatch('post', `/tds/${addRes.body.entry.id}/challan`, { challan_serial: 'CH999' });
+  assert.strictEqual(chRes.status, 200);
+  assert.strictEqual(chRes.body.entry.challan_status, 'DEPOSITED');
+
+  // 3. Summary & Calendar
+  const sumRes = await dispatch('get', '/tds/1');
+  assert.strictEqual(sumRes.status, 200);
+  assert.strictEqual(sumRes.body.summary.deposited_total, 5000);
+
+  const calRes = await dispatch('get', '/calendar');
+  assert.strictEqual(calRes.status, 200);
+  assert.ok(calRes.body.deadlines.some(d => d.domain === 'ROC_MCA'));
+  assert.ok(calRes.body.deadlines.some(d => d.domain === 'TDS'));
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);

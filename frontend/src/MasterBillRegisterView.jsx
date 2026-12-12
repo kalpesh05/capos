@@ -17,7 +17,7 @@ export default function MasterBillRegisterView({
   magicToken = null,
   onBackToDashboard = null,
   allInvoices = [],
-  allBusinesses = [],
+  allBusinesses: _allBusinesses = [],
   API_BASE_URL = '',
   authFetch = null,
   onUpdateInvoice = null,
@@ -36,7 +36,7 @@ export default function MasterBillRegisterView({
     tally_synced_count: 0
   });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [_error, setError] = useState(null);
 
   // Compute local fallback from live invoices in state (for offline, demo, or when direct API is unreachable)
   const computeLocalFallback = (sourceInvoices) => {
@@ -116,7 +116,7 @@ export default function MasterBillRegisterView({
 
   // Filters
   const [dateFilter, setDateFilter] = useState('all'); // 'today', 'yesterday', 'all', 'custom'
-  const [customDate, setCustomDate] = useState('');
+  const [customDate, _setCustomDate] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'needs_review', 'user_corrected', 'confirmed'
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -350,7 +350,7 @@ export default function MasterBillRegisterView({
         items = typeof inv.line_items_json === 'string'
           ? JSON.parse(inv.line_items_json)
           : inv.line_items_json;
-      } catch (e) {
+      } catch (_e) {
         items = [];
       }
     }
@@ -393,7 +393,7 @@ export default function MasterBillRegisterView({
       if (data.success) {
         setAuditLogs(data.logs || []);
       }
-    } catch (e) {
+    } catch (_e) {
       setAuditLogs([]);
     }
   };
@@ -605,7 +605,7 @@ export default function MasterBillRegisterView({
           ? JSON.parse(selectedInvoice.page_urls_json)
           : selectedInvoice.page_urls_json;
         if (Array.isArray(parsed) && parsed.length > 0) list = parsed;
-      } catch (e) {}
+      } catch (_e) {}
     }
     if (list.length === 0 && selectedInvoice.file_url) {
       list = [selectedInvoice.file_url];
@@ -1000,7 +1000,7 @@ export default function MasterBillRegisterView({
                         items = typeof inv.line_items_json === 'string'
                           ? JSON.parse(inv.line_items_json)
                           : inv.line_items_json;
-                      } catch (e) { items = []; }
+                      } catch (_e) { items = []; }
                     }
 
                     const totalTax = (parseFloat(inv.cgst_amount) || 0) + (parseFloat(inv.sgst_amount) || 0) + (parseFloat(inv.igst_amount) || 0);

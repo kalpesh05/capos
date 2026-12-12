@@ -3,15 +3,15 @@ import React, { useState, useEffect } from 'react';
 export default function BankStatementView({ 
   selectedBusiness, 
   businesses = [], 
-  onSelectBusiness,
-  showToast = (msg, type) => console.log(msg),
+  onSelectBusiness: _onSelectBusiness,
+  showToast = (msg, _type) => console.log(msg),
   API_BASE_URL = 'http://localhost:5001/api',
   authFetch
 }) {
   const [loading, setLoading] = useState(false);
   const [statementData, setStatementData] = useState(null);
   const [filterMode, setFilterMode] = useState('ALL');
-  const [filterStatus, setFilterStatus] = useState('ALL');
+  const [filterStatus, _setFilterStatus] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeBank, setActiveBank] = useState('HDFC');
   const [showXmlModal, setShowXmlModal] = useState(false);
@@ -172,7 +172,7 @@ export default function BankStatementView({
         transactions: prev.transactions.map(t => t.id === txnId ? { ...t, status: 'verified' } : t)
       }));
       showToast('Transaction verified and locked for Tally.', 'success');
-    } catch (err) {
+    } catch (_err) {
       showToast('Failed to update transaction', 'error');
     }
   };

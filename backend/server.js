@@ -45,6 +45,7 @@ const createGspImsRouter = require('./routes/gspIms');
 const createStaffTimerRouter = require('./routes/staffTimer');
 const createV2ComplianceRouter = require('./routes/v2Compliance');
 const createGovernanceRouter = require('./routes/governance');
+const createTdsAndCalendarRouter = require('./routes/tdsAndCalendar');
 const inventoryBrain = null;
 const {
   evaluateSection175Eligibility,
@@ -7014,6 +7015,16 @@ app.use('/api/governance', createGovernanceRouter({
   getIsDbMockMode: () => isDbMockMode,
   mockDb,
   authenticateToken,
+  logCaAuditAction
+}));
+
+// Client TDS (26Q/24Q) & CA Statutory Due-Date Calendar Router
+app.use('/api/statutory', createTdsAndCalendarRouter({
+  getDbPool: () => dbPool,
+  getIsDbMockMode: () => isDbMockMode,
+  mockDb,
+  authenticateToken,
+  canAccessBusiness,
   logCaAuditAction
 }));
 

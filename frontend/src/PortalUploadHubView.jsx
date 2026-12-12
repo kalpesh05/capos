@@ -13,7 +13,7 @@ export default function PortalUploadHubView({
   API_BASE_URL,
   authFetch,
   allBusinesses = [],
-  user,
+  user: _user,
   onInvoicesUpdated,
   onBusinessesUpdated
 }) {
