@@ -46,6 +46,7 @@ const createStaffTimerRouter = require('./routes/staffTimer');
 const createV2ComplianceRouter = require('./routes/v2Compliance');
 const createGovernanceRouter = require('./routes/governance');
 const createTdsAndCalendarRouter = require('./routes/tdsAndCalendar');
+const { computeAuditEntryHash } = require('./services/aiSecurityShield');
 const inventoryBrain = null;
 const {
   evaluateSection175Eligibility,
@@ -6790,8 +6791,19 @@ ${voucherXmls.join('\n')}
 
 async function logCaAuditAction(userId, userName, userRole, actionType, entityType, entityId, description) {
   const safeRole = userRole === 'article_assistant' ? 'article_assistant' : 'partner_ca';
-  if (isDbMockMode) {
+  if (isDbMockMode || !dbPool) {
     if (!mockDb.audit_logs) mockDb.audit_logs = [];
+    const prevHashed = mockDb.audit_logs.find(l => l.entry_hash);
+    const prevHash = prevHashed ? prevHashed.entry_hash : 'GENESIS';
+    const createdAt = new Date().toISOString();
+    const entryHash = computeAuditEntryHash({
+      prevHash,
+      userId: userId || 1,
+      actionType,
+      entityId: String(entityId || ''),
+      description,
+      createdAt
+    });
     mockDb.audit_logs.unshift({
       id: mockDb.audit_logs.length + 1,
       user_id: userId || 1,
@@ -6801,7 +6813,9 @@ async function logCaAuditAction(userId, userName, userRole, actionType, entityTy
       entity_type: entityType,
       entity_id: String(entityId || ''),
       description,
-      created_at: new Date().toISOString()
+      prev_hash: prevHash,
+      entry_hash: entryHash,
+      created_at: createdAt
     });
     return;
   }

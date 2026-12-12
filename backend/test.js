@@ -2217,6 +2217,107 @@ it('should record Client TDS deductions, mark Challan 281 deposited, and serve s
   assert.ok(calRes.body.deadlines.some(d => d.domain === 'TDS'));
 });
 
+console.log('\n📦 Section 31: AI Security Shield, SA 230 Hash Chain, Margin X-Ray & Defense Binder');
+
+it('should redact/restore PII for AI prompts and detect tampering in SA 230 SHA-256 hash chain', () => {
+  const { redactPiiForAi, restorePiiFromAi, computeAuditEntryHash, verifyAuditHashChain } = require('./services/aiSecurityShield');
+
+  const raw = 'Vendor GSTIN 24AAACA1234A1Z5, PAN AAACA1234A, Phone 9876543210, A/c 123456789012';
+  const { redacted_text, redacted_count, token_map } = redactPiiForAi(raw);
+  assert.ok(redacted_count >= 4);
+  assert.ok(!redacted_text.includes('24AAACA1234A1Z5'));
+  assert.ok(!redacted_text.includes('9876543210'));
+  assert.strictEqual(restorePiiFromAi(redacted_text, token_map), raw);
+
+  const ts = '2026-12-12T10:00:00.000Z';
+  const h1 = computeAuditEntryHash({ prevHash: 'GENESIS', userId: 2, actionType: 'APPROVED', entityId: '1', description: 'OK', createdAt: ts });
+  const h2 = computeAuditEntryHash({ prevHash: h1, userId: 2, actionType: 'EXPORTED', entityId: '1', description: 'XML', createdAt: ts });
+
+  const logs = [
+    { id: 1, user_id: 2, action_type: 'APPROVED', entity_id: '1', description: 'OK', prev_hash: 'GENESIS', entry_hash: h1, created_at: ts },
+    { id: 2, user_id: 2, action_type: 'EXPORTED', entity_id: '1', description: 'XML', prev_hash: h1, entry_hash: h2, created_at: ts }
+  ];
+  assert.strictEqual(verifyAuditHashChain(logs).valid, true);
+
+  // Tamper entry #2 description
+  logs[1].description = 'MODIFIED';
+  const tampered = verifyAuditHashChain(logs);
+  assert.strictEqual(tampered.valid, false);
+  assert.strictEqual(tampered.tampered_entry_id, 2);
+});
+
+it('should compute Client Margin & Leakage X-Ray and generate 1-Click Scrutiny Defense Binder', async () => {
+  const createPracticeBillingRouter = require('./routes/practiceBilling');
+  const { createNoticesRouter } = require('./routes/notices');
+
+  const localMockDb = {
+    businesses: [
+      { id: 1, name: 'Loss Client Co', gstin: '24AAACL1111A1Z5', ca_id: 2, retainer_plan_json: { monthly_retainer_fee: 3000 } }
+    ],
+    invoices: [
+      { id: 10, business_id: 1, invoice_number: 'INV-1', invoice_date: '2026-07-10', vendor_name: 'Supplier X', cgst_amount: 900, sgst_amount: 900, igst_amount: 0, total_amount: 11800, is_itc_eligible: true }
+    ],
+    gstr2b_records: [{ id: 20, business_id: 1 }],
+    gst_notices: [
+      { id: 99, business_id: 1, notice_number: 'ZA2499', form_type: 'ASMT-10', financial_year: '2026-27', total_demand: 25000, due_date: '2026-12-30', status: 'draft_generated', draft_reply: 'Circular 183 reply' }
+    ],
+    ca_practice_billable_events: [
+      { id: 1, business_id: 1, ca_id: 2, base_amount: 2500, invoice_status: 'UNBILLED_DRAFT' }
+    ],
+    staff_time_logs: [
+      { id: 1, business_id: 1, ca_id: 2, duration_seconds: 36000 } // 10 hours * 450 = 4500 cost vs 3000 retainer -> -1500 loss
+    ],
+    ca_firm_settings: { firm_name: 'Shah & Associates', partner_name: 'CA Rajesh Shah', icai_frn: '109283W' }
+  };
+
+  const mockAuth = (req, _res, next) => {
+    req.user = { id: 2, name: 'CA Rajesh Shah', role: 'partner_ca' };
+    req.role = 'partner_ca';
+    req.ca = { id: 2 };
+    next();
+  };
+
+  const dispatch = async (router, method, path) => {
+    let statusCode = 200;
+    let payload = null;
+    const req = { method: method.toUpperCase(), url: path, path, headers: {}, body: {}, query: {}, params: {} };
+    await new Promise((resolve, reject) => {
+      const res = {
+        status(code) { statusCode = code; return this; },
+        json(data) { payload = data; resolve(); return this; }
+      };
+      router.handle(req, res, (err) => (err ? reject(err) : resolve()));
+    });
+    return { status: statusCode, body: payload };
+  };
+
+  const billingRouter = createPracticeBillingRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true
+  });
+  const noticesRouter = createNoticesRouter({
+    getDbPool: () => null,
+    getIsDbMockMode: () => true,
+    mockDb: localMockDb,
+    authenticateToken: mockAuth,
+    canAccessBusiness: async () => true
+  });
+
+  const xrayRes = await dispatch(billingRouter, 'get', '/margin-xray');
+  assert.strictEqual(xrayRes.status, 200);
+  assert.strictEqual(xrayRes.body.loss_making_clients, 1);
+  assert.strictEqual(xrayRes.body.total_leakage_recoverable, 2500);
+  assert.strictEqual(xrayRes.body.clients[0].margin_status, 'LOSS_MAKING');
+
+  const binderRes = await dispatch(noticesRouter, 'get', '/notices/99/defense-binder');
+  assert.strictEqual(binderRes.status, 200);
+  assert.strictEqual(binderRes.body.binder.total_verified_itc, 1800);
+  assert.strictEqual(binderRes.body.binder.annexure_b_gstr2b_proofs, 1);
+});
+
 Promise.all(pendingAsyncTests).then(() => {
   console.log(`\n========================================`);
   console.log(`📊 Test Summary: ${passedTests}/${totalTests} Passed`);

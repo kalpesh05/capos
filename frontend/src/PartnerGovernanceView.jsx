@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 
 export default function PartnerGovernanceView({ businesses = [], user, authFetch, showToast }) {
-  const [tab, setTab] = useState('audit'); // 'audit' | 'time' | 'team'
+  const [tab, setTab] = useState('audit'); // 'audit' | 'time' | 'margin' | 'security' | 'team'
   const [auditLogs, setAuditLogs] = useState([]);
   const [timeSummary, setTimeSummary] = useState(null);
+  const [marginXray, setMarginXray] = useState(null);
+  const [hashVerify, setHashVerify] = useState(null);
+  const [secPolicy, setSecPolicy] = useState({ ai_pii_redaction: true, restrict_article_bulk_export: true });
   const [team, setTeam] = useState([]);
   const [readiness, setReadiness] = useState(null);
   const [newMember, setNewMember] = useState({ name: '', email: '', phone: '', role: 'article_assistant' });
@@ -14,11 +17,13 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
   const loadData = async () => {
     setLoading(true);
     try {
-      const [aRes, tRes, mRes, rRes] = await Promise.all([
+      const [aRes, tRes, mRes, rRes, xRes, pRes] = await Promise.all([
         authFetch('/governance/audit-logs'),
         authFetch('/staff-timer/summary'),
         authFetch('/governance/team'),
-        authFetch('/health/readiness')
+        authFetch('/health/readiness'),
+        authFetch('/practice-billing/margin-xray'),
+        authFetch('/governance/security-policy')
       ]);
       if (aRes.ok) {
         const d = await aRes.json();
@@ -30,6 +35,11 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
         setTeam(m.members || []);
       }
       if (rRes.ok) setReadiness(await rRes.json());
+      if (xRes.ok) setMarginXray(await xRes.json());
+      if (pRes.ok) {
+        const p = await pRes.json();
+        if (p.policy) setSecPolicy(p.policy);
+      }
     } finally {
       setLoading(false);
     }
@@ -96,8 +106,10 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {[
             ['audit', 'SA 230 Audit Trail'],
-            ['time', 'Staff Time & Profitability'],
-            ['team', 'Firm Team & Roles']
+            ['margin', 'Client Margin X-Ray'],
+            ['security', 'AI Security Shield'],
+            ['time', 'Staff Time'],
+            ['team', 'Firm Team']
           ].map(([id, label]) => (
             <button
               key={id}
@@ -182,6 +194,128 @@ export default function PartnerGovernanceView({ businesses = [], user, authFetch
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'margin' && marginXray && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Client Margin &amp; Leakage X-Ray</h3>
+              <p className="text-[11px] text-slate-500">
+                Retainer + Billed Add-ons vs. Staff Hours Cost (₹{marginXray.hourly_cost_inr}/hr) · Recoverable Leakage:{' '}
+                <strong className="text-amber-700">₹{marginXray.total_leakage_recoverable.toLocaleString('en-IN')}</strong>
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto border border-slate-200 rounded-xl">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 text-slate-500 uppercase">
+                <tr>
+                  <th className="px-3 py-2">Client</th>
+                  <th className="px-3 py-2 text-right">Retainer</th>
+                  <th className="px-3 py-2 text-right">Staff Hrs (Cost)</th>
+                  <th className="px-3 py-2 text-right">Unbilled Leakage</th>
+                  <th className="px-3 py-2 text-right">Net Margin</th>
+                  <th className="px-3 py-2 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(marginXray.clients || []).map((c) => (
+                  <tr key={c.business_id} className="hover:bg-slate-50">
+                    <td className="px-3 py-2 font-semibold text-slate-900">{c.business_name}</td>
+                    <td className="px-3 py-2 text-right font-mono">₹{c.monthly_retainer_fee.toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-2 text-right font-mono">{c.staff_hours}h (₹{c.staff_cost.toLocaleString('en-IN')})</td>
+                    <td className="px-3 py-2 text-right font-mono font-bold text-amber-700">₹{c.unbilled_leakage.toLocaleString('en-IN')}</td>
+                    <td className={`px-3 py-2 text-right font-mono font-bold ${c.net_margin_inr < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                      ₹{c.net_margin_inr.toLocaleString('en-IN')}
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        c.margin_status === 'LOSS_MAKING' ? 'bg-rose-100 text-rose-800' :
+                        c.margin_status === 'LEAKAGE_DETECTED' ? 'bg-amber-100 text-amber-900' :
+                        'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {c.margin_status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'security' && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">AI Security Shield &amp; Tamper-Evident SA 230 Trail</h3>
+              <p className="text-[11px] text-slate-500">
+                Protects client PAN/GSTIN/Bank data from AI leaks and prevents unauthorized Article bulk exports.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await authFetch('/governance/audit-logs/verify');
+                if (res.ok) {
+                  const v = await res.json();
+                  setHashVerify(v);
+                  showToast?.(v.valid ? `SA 230 Hash Chain Verified (${v.verified_count} entries)` : 'Tampering detected!', v.valid ? 'success' : 'error');
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold"
+            >
+              Verify SA 230 SHA-256 Chain
+            </button>
+          </div>
+
+          {hashVerify && (
+            <div className={`p-3 rounded-xl border ${hashVerify.valid ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'}`}>
+              {hashVerify.valid
+                ? `VERIFIED: ${hashVerify.verified_count} SHA-256 hash-chained SA 230 entries intact (Zero tampering).`
+                : `ALERT: Tampering detected at audit entry #${hashVerify.tampered_entry_id}!`}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <label className="p-3 rounded-xl border border-slate-200 flex items-center justify-between cursor-pointer">
+              <div>
+                <div className="font-bold text-slate-900">AI PII Redaction (PAN / GSTIN / Bank A/c)</div>
+                <div className="text-[11px] text-slate-500">Masks client identifiers before external LLM calls</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(secPolicy.ai_pii_redaction)}
+                onChange={async (e) => {
+                  const next = { ...secPolicy, ai_pii_redaction: e.target.checked };
+                  setSecPolicy(next);
+                  await authFetch('/governance/security-policy', { method: 'PUT', body: JSON.stringify({ policy: next }) });
+                  showToast?.('Updated AI PII Redaction policy', 'success');
+                }}
+                className="rounded border-slate-300 text-teal-600"
+              />
+            </label>
+            <label className="p-3 rounded-xl border border-slate-200 flex items-center justify-between cursor-pointer">
+              <div>
+                <div className="font-bold text-slate-900">Article Bulk Export Guard</div>
+                <div className="text-[11px] text-slate-500">Blocks non-Partner bulk XML/CSV exfiltration</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(secPolicy.restrict_article_bulk_export)}
+                onChange={async (e) => {
+                  const next = { ...secPolicy, restrict_article_bulk_export: e.target.checked };
+                  setSecPolicy(next);
+                  await authFetch('/governance/security-policy', { method: 'PUT', body: JSON.stringify({ policy: next }) });
+                  showToast?.('Updated Article Export Guard policy', 'success');
+                }}
+                className="rounded-lg border-slate-300 text-teal-600"
+              />
+            </label>
           </div>
         </div>
       )}

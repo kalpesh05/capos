@@ -1,5 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const { verifyAuditHashChain } = require('../services/aiSecurityShield');
 
 /**
  * Partner Governance, ICAI SA 230 Audit Trail & Firm Team Management Router.
@@ -151,6 +152,57 @@ function createGovernanceRouter({
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
+  });
+
+  // 5. GET Verify Tamper-Evident SHA-256 Hash Chain on SA 230 Audit Logs
+  router.get('/audit-logs/verify', authenticateToken, async (req, res) => {
+    const isMock = getIsDbMockMode();
+    const dbPool = getDbPool();
+    try {
+      const logs = (isMock || !dbPool)
+        ? (mockDb.audit_logs || [])
+        : (await dbPool.query('SELECT * FROM audit_logs ORDER BY id ASC LIMIT 500'))[0];
+      const verification = verifyAuditHashChain(logs);
+      res.json({ success: true, ...verification });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // 6. GET/PUT Firm AI & Data Exfiltration Security Policy
+  router.get('/security-policy', authenticateToken, (req, res) => {
+    const policy = mockDb.ca_firm_security_policy || {
+      ai_pii_redaction: true,
+      restrict_article_bulk_export: true,
+      sa230_hash_chaining: true,
+      zero_data_monetization: true
+    };
+    res.json({ success: true, policy });
+  });
+
+  router.put('/security-policy', authenticateToken, async (req, res) => {
+    if (!isPartner(req)) {
+      return res.status(403).json({ success: false, error: 'Only a CA Partner can modify firm security policy' });
+    }
+    const incoming = req.body?.policy || req.body || {};
+    mockDb.ca_firm_security_policy = {
+      ai_pii_redaction: Boolean(incoming.ai_pii_redaction ?? true),
+      restrict_article_bulk_export: Boolean(incoming.restrict_article_bulk_export ?? true),
+      sa230_hash_chaining: true,
+      zero_data_monetization: true
+    };
+    if (typeof logCaAuditAction === 'function') {
+      await logCaAuditAction(
+        req.user?.id || 1,
+        req.user?.name || 'CA Partner',
+        'partner_ca',
+        'SECURITY_POLICY_UPDATED',
+        'ca_firm_settings',
+        '1',
+        `Updated AI PII Redaction (${mockDb.ca_firm_security_policy.ai_pii_redaction}) & Article Bulk Export Guard (${mockDb.ca_firm_security_policy.restrict_article_bulk_export}).`
+      );
+    }
+    res.json({ success: true, policy: mockDb.ca_firm_security_policy });
   });
 
   return router;

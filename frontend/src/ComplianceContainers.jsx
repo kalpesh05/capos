@@ -57,8 +57,36 @@ export function NoticeCopilotContainer({ selectedBusiness, businesses, user, aut
     }
   };
 
+  const downloadDefenseBinder = async () => {
+    if (!selectedNoticeId) return;
+    const res = await authFetch(`/notices/${selectedNoticeId}/defense-binder`);
+    if (res.ok) {
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data.binder, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Scrutiny_Defense_Binder_${selectedNoticeId}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast?.('Downloaded 1-Click Scrutiny Defense Binder', 'success');
+    }
+  };
+
   return (
-    <NoticeCopilotView
+    <div className="space-y-3">
+      {selectedNoticeId && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={downloadDefenseBinder}
+            className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+          >
+            Download 1-Click Scrutiny Defense Binder
+          </button>
+        </div>
+      )}
+      <NoticeCopilotView
       gstNotices={gstNotices}
       setGstNotices={setGstNotices}
       selectedNoticeId={selectedNoticeId}
@@ -77,6 +105,7 @@ export function NoticeCopilotContainer({ selectedBusiness, businesses, user, aut
       addAuditLog={() => {}}
       showToast={showToast}
     />
+    </div>
   );
 }
 

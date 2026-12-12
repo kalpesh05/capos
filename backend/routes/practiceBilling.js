@@ -443,6 +443,76 @@ function createPracticeBillingRouter({
     }
   });
 
+  // 9. WOW #1: Client Margin & Leakage X-Ray (Retainer + Billed vs Staff Hours Cost + Unbilled Leakage)
+  router.get('/margin-xray', authenticateToken, async (req, res) => {
+    const isDbMockMode = getIsDbMockMode();
+    const dbPool = getDbPool();
+    const caId = getCaId(req);
+    const hourlyCost = Math.max(100, Number(req.query.hourly_cost || 450));
+
+    try {
+      const businesses = (isDbMockMode || !dbPool)
+        ? (mockDb.businesses || []).filter(b => req.role === 'super_admin' || Number(b.ca_id) === Number(caId))
+        : (await dbPool.query('SELECT * FROM businesses WHERE ca_id = ?', [caId]))[0];
+
+      const events = (isDbMockMode || !dbPool)
+        ? (mockDb.ca_practice_billable_events || [])
+        : (await dbPool.query('SELECT * FROM ca_practice_billable_events WHERE ca_id = ?', [caId]))[0];
+
+      const timeLogs = (isDbMockMode || !dbPool)
+        ? (mockDb.staff_time_logs || [])
+        : (await dbPool.query('SELECT * FROM staff_time_logs WHERE ca_id = ?', [caId]))[0];
+
+      const rows = businesses.map((biz) => {
+        const rawPlan = biz.retainer_plan_json;
+        const plan = typeof rawPlan === 'string' ? JSON.parse(rawPlan || '{}') : (rawPlan || {});
+        const retainerFee = Number(plan.monthly_retainer_fee ?? 3500);
+        const overageInfo = evaluateRetainerOverage(biz);
+
+        const bizEvents = events.filter(e => Number(e.business_id) === Number(biz.id));
+        const unbilledDrafts = bizEvents
+          .filter(e => e.invoice_status === 'UNBILLED_DRAFT')
+          .reduce((s, e) => s + Number(e.base_amount || 0), 0);
+        const billedOrPaid = bizEvents
+          .filter(e => e.invoice_status !== 'UNBILLED_DRAFT')
+          .reduce((s, e) => s + Number(e.base_amount || 0), 0);
+
+        const totalSec = timeLogs
+          .filter(t => Number(t.business_id) === Number(biz.id))
+          .reduce((s, t) => s + Number(t.duration_seconds || 0), 0);
+        const staffHours = Number((totalSec / 3600).toFixed(2));
+        const staffCost = Number((staffHours * hourlyCost).toFixed(2));
+
+        const recognizedRevenue = Number((retainerFee + billedOrPaid).toFixed(2));
+        const netMargin = Number((recognizedRevenue - staffCost).toFixed(2));
+        const potentialLeakage = Number((unbilledDrafts + (overageInfo.is_over_limit && unbilledDrafts === 0 ? overageInfo.overage_amount : 0)).toFixed(2));
+
+        return {
+          business_id: biz.id,
+          business_name: biz.name,
+          gstin: biz.gstin || null,
+          monthly_retainer_fee: retainerFee,
+          billed_addon_revenue: Number(billedOrPaid.toFixed(2)),
+          unbilled_leakage: potentialLeakage,
+          staff_hours: staffHours,
+          staff_cost: staffCost,
+          net_margin_inr: netMargin,
+          margin_status: netMargin < 0 ? 'LOSS_MAKING' : (potentialLeakage > 0 ? 'LEAKAGE_DETECTED' : 'HEALTHY')
+        };
+      }).sort((a, b) => a.net_margin_inr - b.net_margin_inr);
+
+      res.json({
+        success: true,
+        hourly_cost_inr: hourlyCost,
+        total_leakage_recoverable: Number(rows.reduce((s, r) => s + r.unbilled_leakage, 0).toFixed(2)),
+        loss_making_clients: rows.filter(r => r.margin_status === 'LOSS_MAKING').length,
+        clients: rows
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   return router;
 }
 
