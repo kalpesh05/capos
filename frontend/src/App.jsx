@@ -57,6 +57,9 @@ export default function App() {
   const [showPassword, setShowPassword] = useState(false);
   const [loginHelp, setLoginHelp] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [serverWakeState, setServerWakeState] = useState('checking'); // 'checking' | 'waking' | 'online' | 'offline'
+  const [wakeSeconds, setWakeSeconds] = useState(0);
+  const [signingIn, setSigningIn] = useState(false);
 
   const [activeView, setActiveView] = useState('client-hub');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -179,9 +182,43 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    setServerWakeState('checking');
+    setWakeSeconds(0);
+
+    const slowTimer = setTimeout(() => {
+      if (active) setServerWakeState('waking');
+    }, 1500);
+
+    const tickTimer = setInterval(() => {
+      if (active) setWakeSeconds((s) => s + 1);
+    }, 1000);
+
+    fetch(`${API_BASE_URL}/health`)
+      .then((res) => {
+        if (!active) return;
+        setServerWakeState(res.ok ? 'online' : 'offline');
+      })
+      .catch(() => {
+        if (active) setServerWakeState('offline');
+      })
+      .finally(() => {
+        clearTimeout(slowTimer);
+        clearInterval(tickTimer);
+      });
+
+    return () => {
+      active = false;
+      clearTimeout(slowTimer);
+      clearInterval(tickTimer);
+    };
+  }, []);
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
+    setSigningIn(true);
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
@@ -199,6 +236,8 @@ export default function App() {
       setUser(data.user);
     } catch (err) {
       setLoginError(`Connection failed: ${err.message}`);
+    } finally {
+      setSigningIn(false);
     }
   };
 
@@ -281,6 +320,24 @@ export default function App() {
             <h1 className="text-2xl font-bold mt-1">CA Practice Operating System</h1>
             <p className="text-xs text-slate-400 mt-1">Zero-leakage compliance, fuzzy 2B/IMS recon, Tally sync &amp; 194J billing.</p>
           </div>
+          {serverWakeState === 'waking' && (
+            <div className="flex items-center gap-2.5 text-xs bg-amber-950/70 border border-amber-700/60 text-amber-200 px-3 py-2 rounded-lg">
+              <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+              <span>Waking up cloud server (cold start ~20–45s)... <strong className="font-mono">{wakeSeconds}s</strong></span>
+            </div>
+          )}
+          {serverWakeState === 'online' && (
+            <div className="flex items-center gap-2 text-[11px] text-emerald-300 bg-emerald-950/50 border border-emerald-800/60 px-3 py-1.5 rounded-lg">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+              <span>Cloud server online &middot; Ready</span>
+            </div>
+          )}
+          {serverWakeState === 'offline' && (
+            <div className="flex items-center gap-2 text-[11px] text-rose-200 bg-rose-950/60 border border-rose-800/60 px-3 py-1.5 rounded-lg">
+              <span className="w-2 h-2 rounded-full bg-rose-400 shrink-0" />
+              <span>Server unreachable right now &mdash; retrying on sign in</span>
+            </div>
+          )}
           {loginError && <div className="text-xs bg-rose-950 border border-rose-800 text-rose-200 p-2.5 rounded-lg">{loginError}</div>}
           <div>
             <label className="block text-xs text-slate-400 mb-1">CA Partner / Article Email</label>
@@ -304,8 +361,14 @@ export default function App() {
               </button>
             </div>
           </div>
-          <button type="submit" className="w-full min-h-[44px] py-2.5 rounded-xl bg-brand hover:bg-brand-hover font-semibold text-sm text-white transition-colors">
-            Sign In to CAP OS
+          <button
+            type="submit"
+            disabled={signingIn}
+            className="w-full min-h-[44px] py-2.5 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-60 font-semibold text-sm text-white transition-colors"
+          >
+            {signingIn
+              ? (serverWakeState === 'waking' ? `Waking server & signing in (${wakeSeconds}s)...` : 'Signing in...')
+              : 'Sign In to CAP OS'}
           </button>
           <div className="flex items-center justify-between text-xs pt-1">
             <button
