@@ -129,8 +129,8 @@ export default function PracticeBillingView({ businesses = [], apiFetch, showToa
       </div>
 
       {/* Log New Billable Event */}
-      <form onSubmit={handleCreateEvent} className="bg-white p-5 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
-        <div>
+      <form onSubmit={handleCreateEvent} className="bg-white p-5 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div className="md:col-span-2">
           <label className="block text-xs font-semibold text-slate-600 mb-1">Client Entity</label>
           <select
             value={form.business_id}
@@ -142,7 +142,7 @@ export default function PracticeBillingView({ businesses = [], apiFetch, showToa
             ))}
           </select>
         </div>
-        <div>
+        <div className="md:col-span-2">
           <label className="block text-xs font-semibold text-slate-600 mb-1">Trigger</label>
           <select
             value={form.trigger_type}
@@ -155,7 +155,7 @@ export default function PracticeBillingView({ businesses = [], apiFetch, showToa
             <option value="OVERAGE_AUTO">Overage Auto</option>
           </select>
         </div>
-        <div>
+        <div className="md:col-span-2">
           <label className="block text-xs font-semibold text-slate-600 mb-1">Fee Classification</label>
           <select
             value={form.fee_type}
@@ -166,7 +166,7 @@ export default function PracticeBillingView({ businesses = [], apiFetch, showToa
             <option value="GOVT_CHALLAN_REIMBURSEMENT">Govt Challan (Pure Agent 0% GST)</option>
           </select>
         </div>
-        <div className="md:col-span-2">
+        <div className="md:col-span-3">
           <label className="block text-xs font-semibold text-slate-600 mb-1">Work / Challan Description</label>
           <input
             type="text"
@@ -176,8 +176,8 @@ export default function PracticeBillingView({ businesses = [], apiFetch, showToa
             className="w-full rounded-lg border-slate-300 text-sm"
           />
         </div>
-        <div className="flex gap-2">
-          <div className="flex-1">
+        <div className="md:col-span-3 flex gap-2 items-end min-w-0">
+          <div className="flex-1 min-w-0">
             <label className="block text-xs font-semibold text-slate-600 mb-1">Base ₹</label>
             <input
               type="number"
@@ -191,7 +191,7 @@ export default function PracticeBillingView({ businesses = [], apiFetch, showToa
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 self-end"
+            className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 shrink-0 whitespace-nowrap"
           >
             + Add
           </button>

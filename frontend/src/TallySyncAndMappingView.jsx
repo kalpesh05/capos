@@ -191,7 +191,7 @@ export default function TallySyncAndMappingView({
               type="button"
               disabled={pushing}
               onClick={() => handlePushOrExport('push', false)}
-              className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50 shrink-0"
             >
               Push Approved Vouchers to Port 9000
             </button>
@@ -241,8 +241,8 @@ export default function TallySyncAndMappingView({
       {/* Per-Client Tally Ledger Mapping UI */}
       {selectedBusiness && (
         <form onSubmit={handleSaveMapping} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-900">
                 Per-Client Tally Ledger Mapping — {selectedBusiness.name}
               </h3>
@@ -253,7 +253,7 @@ export default function TallySyncAndMappingView({
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50"
+              className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50 shrink-0"
             >
               {saving ? 'Saving...' : 'Save Ledger Mapping'}
             </button>

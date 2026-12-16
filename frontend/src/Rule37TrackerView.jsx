@@ -550,8 +550,8 @@ export default function Rule37TrackerView({
             <div className="bg-white border border-slate-200 rounded p-md shadow-xs flex flex-col justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Total MSME Dues Unpaid</span>
               <div className="my-sm">
-                <div className="text-2xl font-bold text-ink-900">₹{section43bhData.summary.total_taxable_unpaid.toLocaleString('en-IN')}</div>
-                <span className="text-xs text-slate-500">{section43bhData.summary.total_unpaid_count} MSME vouchers pending</span>
+                <div className="text-2xl font-bold text-ink-900">₹{Number(section43bhData?.summary?.total_taxable_unpaid || 0).toLocaleString('en-IN')}</div>
+                <span className="text-xs text-slate-500">{section43bhData?.summary?.total_unpaid_count || 0} MSME vouchers pending</span>
               </div>
               <span className="text-[11px] text-slate-400 font-medium">Micro & Small registered vendors</span>
             </div>
@@ -562,7 +562,7 @@ export default function Rule37TrackerView({
                 <span className="material-symbols-outlined text-moss-600 text-sm">check_circle</span>
               </div>
               <div className="my-sm">
-                <div className="text-2xl font-bold text-moss-900">₹{section43bhData.summary.safe_taxable.toLocaleString('en-IN')}</div>
+                <div className="text-2xl font-bold text-moss-900">₹{Number(section43bhData?.summary?.safe_taxable || 0).toLocaleString('en-IN')}</div>
                 <span className="text-xs text-moss-700">Within statutory payment window</span>
               </div>
               <span className="text-[11px] font-bold text-moss-700">✓ No disallowance risk</span>
@@ -574,8 +574,8 @@ export default function Rule37TrackerView({
                 <span className="material-symbols-outlined text-amber-600 text-sm">timer</span>
               </div>
               <div className="my-sm">
-                <div className="text-2xl font-bold text-amber-900">₹{section43bhData.summary.critical_taxable.toLocaleString('en-IN')}</div>
-                <span className="text-xs text-amber-700">{section43bhData.summary.critical_count} invoices near 45d cutoff</span>
+                <div className="text-2xl font-bold text-amber-900">₹{Number(section43bhData?.summary?.critical_taxable || 0).toLocaleString('en-IN')}</div>
+                <span className="text-xs text-amber-700">{section43bhData?.summary?.critical_count || 0} invoices near 45d cutoff</span>
               </div>
               <span className="text-[11px] font-bold text-amber-700">⚠️ Issue cheque / RTGS urgent</span>
             </div>
@@ -586,10 +586,10 @@ export default function Rule37TrackerView({
                 <span className="material-symbols-outlined text-rose-600 text-sm">dangerous</span>
               </div>
               <div className="my-sm">
-                <div className="text-2xl font-bold text-rose-900">₹{section43bhData.summary.overdue_disallowed_taxable.toLocaleString('en-IN')}</div>
-                <span className="text-xs text-rose-700">{section43bhData.summary.overdue_count} vouchers overdue</span>
+                <div className="text-2xl font-bold text-rose-900">₹{Number(section43bhData?.summary?.overdue_disallowed_taxable || 0).toLocaleString('en-IN')}</div>
+                <span className="text-xs text-rose-700">{section43bhData?.summary?.overdue_count || 0} vouchers overdue</span>
               </div>
-              <span className="text-[11px] font-bold text-rose-700">🔥 30% Tax Hit: ₹{section43bhData.summary.estimated_disallowance_tax_penalty.toLocaleString('en-IN')}</span>
+              <span className="text-[11px] font-bold text-rose-700">🔥 30% Tax Hit: ₹{Number(section43bhData?.summary?.estimated_disallowance_tax_penalty || 0).toLocaleString('en-IN')}</span>
             </div>
           </div>
 

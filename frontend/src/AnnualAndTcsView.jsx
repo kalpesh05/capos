@@ -198,6 +198,12 @@ export default function AnnualAndTcsView({ selectedBusiness, authFetch, showToas
         </div>
       )}
 
+      {tab === 'tcs' && !selectedBusiness && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 text-xs text-slate-500 text-center">
+          Select an active client business to reconcile GSTR-8 E-Commerce TCS.
+        </div>
+      )}
+
       {tab === 'tcs' && selectedBusiness && (
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -254,6 +260,12 @@ export default function AnnualAndTcsView({ selectedBusiness, authFetch, showToas
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {tab === 'pan' && !panMatrix && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 text-xs text-slate-500 text-center">
+          {loading ? 'Loading PAN-level Multi-GSTIN Matrix...' : 'No multi-GSTIN PAN data available yet.'}
         </div>
       )}
 

@@ -129,7 +129,9 @@ export default function TdsAndCalendarView({ selectedBusiness, authFetch, showTo
               className="rounded-lg border-slate-300 text-xs"
             >
               {Object.entries(tdsData?.sections || { '194J_PROF': { label: '194J(b) - Professional (10%)' } }).map(([k, v]) => (
-                <option key={k} value={k}>{v.label} ({v.rate}%)</option>
+                <option key={k} value={k}>
+                  {v.rate != null && !v.label.includes('%') ? `${v.label} (${v.rate}%)` : v.label}
+                </option>
               ))}
             </select>
             <input
@@ -209,7 +211,14 @@ export default function TdsAndCalendarView({ selectedBusiness, authFetch, showTo
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {deadlines.map((d) => (
+              {deadlines.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                    No statutory deadlines loaded for this period.
+                  </td>
+                </tr>
+              ) : (
+                deadlines.map((d) => (
                 <tr key={d.id} className="hover:bg-slate-50">
                   <td className="px-4 py-2.5 font-mono font-bold text-teal-800">{d.domain}</td>
                   <td className="px-4 py-2.5 font-semibold text-slate-900">{d.title}</td>
@@ -227,7 +236,8 @@ export default function TdsAndCalendarView({ selectedBusiness, authFetch, showTo
                     </span>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
