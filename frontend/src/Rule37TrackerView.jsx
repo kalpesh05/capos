@@ -529,7 +529,7 @@ export default function Rule37TrackerView({
 
               <div className="text-xs text-slate-500 flex items-center gap-1.5 font-medium">
                 <span className="w-2 h-2 rounded-full bg-indigo-500 inline-block animate-pulse"></span>
-                43B(h) Engine Active: <span className="font-bold text-ink-900">{section43bhData.summary.total_unpaid_count} unpaid MSME vouchers</span>
+                43B(h) Engine Active: <span className="font-bold text-ink-900">{section43bhData?.summary?.total_unpaid_count || 0} unpaid MSME vouchers</span>
               </div>
             </div>
           </div>
@@ -606,7 +606,7 @@ export default function Rule37TrackerView({
               </div>
             </div>
 
-            {section43bhData.records.length === 0 ? (
+            {(section43bhData?.records || []).length === 0 ? (
               <div className="p-xl text-center space-y-3">
                 <span className="material-symbols-outlined text-moss-500 text-5xl mb-xs">verified</span>
                 <h4 className="font-bold text-ink-900">Zero MSME Disallowance Risk</h4>
@@ -617,7 +617,7 @@ export default function Rule37TrackerView({
             ) : (
               <>
                 <div className="md:hidden p-3 space-y-3">
-                  {section43bhData.records.map((item, idx) => {
+                  {(section43bhData?.records || []).map((item, idx) => {
                     const isReminded = !!section43bhReminded[item.invoice_number];
                     const progressPct = Math.min(100, Math.round((item.days_elapsed / 45) * 100));
                     let badgeColor = 'bg-status-safe-bg text-status-safe border-status-safe-border';
@@ -722,7 +722,7 @@ export default function Rule37TrackerView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {section43bhData.records.map((item, idx) => {
+                      {(section43bhData?.records || []).map((item, idx) => {
                         const isReminded = !!section43bhReminded[item.invoice_number];
                         const progressPct = Math.min(100, Math.round((item.days_elapsed / 45) * 100));
 
