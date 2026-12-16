@@ -560,7 +560,34 @@ export default function App() {
 
         <div className="p-5 flex-1 overflow-y-auto">
           {activeView === 'client-hub' && (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div className="space-y-4">
+              <div className="bg-teal-950 text-white rounded-2xl p-4 border border-teal-800 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-teal-300">CA Quick-Start Workflow</div>
+                  <div className="text-xs text-teal-100 flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span><strong className="text-white">1.</strong> Select a Client GSTIN below</span>
+                    <span><strong className="text-white">2.</strong> Upload Excel / Bills for Maker-Checker review</span>
+                    <span><strong className="text-white">3.</strong> Reconcile 2B/IMS &amp; Export TallyPrime XML</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('excel-mapper')}
+                    className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-xs font-semibold text-white"
+                  >
+                    Try Excel Auto-Mapper
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('master-register')}
+                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white"
+                  >
+                    Open Bill Register
+                  </button>
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
                 <div>
                   <h2 className="text-lg font-bold">Multi-GSTIN Client Hub ({filteredBusinesses.length})</h2>
@@ -698,6 +725,7 @@ export default function App() {
                   </tbody>
                 </table>
               </div>
+            </div>
             </div>
           )}
 

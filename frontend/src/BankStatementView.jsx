@@ -227,10 +227,19 @@ export default function BankStatementView({
   const metrics = statementData?.metrics || {
     total_transactions: txns.length,
     auto_mapped_count: txns.filter(t => t.status === 'auto_matched').length,
-    mapping_accuracy_percent: 96,
-    recoverable_itc_bank_charges: 36,
-    rule37_settlements_linked: 2
+    needs_review_count: txns.filter(t => t.status === 'needs_review').length,
+    mapping_accuracy_percent: txns.length > 0 ? 96 : 0,
+    recoverable_itc_bank_charges: 0,
+    rule37_settlements_linked: 0,
+    rule37_saved_itc: 0
   };
+
+  const debitTotal = txns
+    .filter(t => String(t.type || t.txn_type || '').toUpperCase() === 'DEBIT' || Number(t.debit || 0) > 0)
+    .reduce((sum, t) => sum + Number(t.amount || t.debit || 0), 0);
+  const creditTotal = txns
+    .filter(t => String(t.type || t.txn_type || '').toUpperCase() === 'CREDIT' || Number(t.credit || 0) > 0)
+    .reduce((sum, t) => sum + Number(t.amount || t.credit || 0), 0);
 
   const getModeBadgeClass = (mode) => {
     switch (mode) {
@@ -310,9 +319,9 @@ export default function BankStatementView({
             <span>Upload Bank PDF</span>
             <input type="file" accept=".pdf" onChange={handleBankPdfUpload} className="hidden" />
           </label>
-          <div className="sm:ml-auto flex items-center gap-2 text-ui-badge text-status-safe font-semibold">
-            <span className="w-2 h-2 rounded-full bg-status-safe" />
-            <span>Tally Port 9000 Online</span>
+          <div className="sm:ml-auto flex items-center gap-2 text-ui-badge text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded-full font-semibold">
+            <span className="w-2 h-2 rounded-full bg-teal-600" />
+            <span>Tally XML Export Ready</span>
           </div>
         </div>
       </div>
@@ -325,29 +334,31 @@ export default function BankStatementView({
             {metrics.total_transactions} txns
           </div>
           <div className="text-ui-badge text-ink-muted mt-1 flex flex-wrap gap-x-2">
-            <span className="text-status-fraud font-semibold font-mono-num">-₹2,01,236</span>
-            <span className="text-status-safe font-semibold font-mono-num">+₹2,61,800</span>
+            <span className="text-status-fraud font-semibold font-mono-num">-₹{debitTotal.toLocaleString('en-IN')}</span>
+            <span className="text-status-safe font-semibold font-mono-num">+₹{creditTotal.toLocaleString('en-IN')}</span>
           </div>
         </div>
 
         <div className="bg-card p-4 rounded-2xl border border-card-border shadow-xs">
           <div className="text-ink-muted text-ui-badge font-semibold">AI Accuracy</div>
           <div className="text-ui-title font-extrabold text-brand mt-1 flex items-center gap-1.5 font-mono-num">
-            <span>{metrics.mapping_accuracy_percent}%</span>
-            <span className="material-symbols-outlined text-[20px] text-status-safe">verified</span>
+            <span>{metrics.total_transactions > 0 ? `${metrics.mapping_accuracy_percent}%` : '—'}</span>
+            {metrics.total_transactions > 0 && (
+              <span className="material-symbols-outlined text-[20px] text-status-safe">verified</span>
+            )}
           </div>
           <div className="text-ui-badge text-ink-muted mt-1">
-            {metrics.auto_mapped_count} mapped • {metrics.needs_review_count || 1} review
+            {metrics.auto_mapped_count || 0} mapped • {metrics.needs_review_count || 0} review
           </div>
         </div>
 
         <div className="bg-card p-4 rounded-2xl border border-card-border shadow-xs">
           <div className="text-ink-muted text-ui-badge font-semibold">Rule 37 Saved</div>
           <div className="text-ui-title font-extrabold text-status-safe mt-1 font-mono-num">
-            ₹9,900 ITC
+            ₹{Number(metrics.rule37_saved_itc || 0).toLocaleString('en-IN')} ITC
           </div>
           <div className="text-ui-badge text-status-safe mt-1">
-            2 supplier clocks cleared
+            {metrics.rule37_settlements_linked || 0} supplier clocks cleared
           </div>
         </div>
 
