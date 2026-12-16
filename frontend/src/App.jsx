@@ -54,6 +54,10 @@ export default function App() {
   });
   const [email, setEmail] = useState('rajesh@shah.com');
   const [password, setPassword] = useState('rajesh123');
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [regName, setRegName] = useState('');
+  const [regFirmName, setRegFirmName] = useState('');
+  const [regPhone, setRegPhone] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginHelp, setLoginHelp] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -241,6 +245,38 @@ export default function App() {
     }
   };
 
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setSigningIn(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: regName.trim(),
+          firm_name: regFirmName.trim(),
+          email: email.trim(),
+          phone: regPhone.trim(),
+          password,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.token) {
+        setLoginError(data.error || 'Could not create account. Please check all fields.');
+        return;
+      }
+      localStorage.setItem('capos_token', data.token);
+      localStorage.setItem('capos_user', JSON.stringify(data.user));
+      setToken(data.token);
+      setUser(data.user);
+    } catch (err) {
+      setLoginError(`Connection failed: ${err.message}`);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('capos_token');
     localStorage.removeItem('capos_user');
@@ -314,11 +350,32 @@ export default function App() {
   if (!token) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-        <form onSubmit={handleLogin} className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
+        <form onSubmit={authMode === 'login' ? handleLogin : handleRegister} className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
           <div>
             <span className="text-xs font-bold uppercase tracking-widest text-teal-400">CAP OS · Chartered Accountants</span>
             <h1 className="text-2xl font-bold mt-1">CA Practice Operating System</h1>
             <p className="text-xs text-slate-400 mt-1">Zero-leakage compliance, fuzzy 2B/IMS recon, Tally sync &amp; 194J billing.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => { setAuthMode('login'); setLoginError(''); }}
+              className={`py-2 rounded-lg transition-colors ${authMode === 'login' ? 'bg-brand text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('register');
+                setLoginError('');
+                if (email === 'rajesh@shah.com') setEmail('');
+                if (password === 'rajesh123') setPassword('');
+              }}
+              className={`py-2 rounded-lg transition-colors ${authMode === 'register' ? 'bg-brand text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Try Beta (Sign Up)
+            </button>
           </div>
           {serverWakeState === 'waking' && (
             <div className="flex items-center gap-2.5 text-xs bg-amber-950/70 border border-amber-700/60 text-amber-200 px-3 py-2 rounded-lg">
@@ -339,9 +396,43 @@ export default function App() {
             </div>
           )}
           {loginError && <div className="text-xs bg-rose-950 border border-rose-800 text-rose-200 p-2.5 rounded-lg">{loginError}</div>}
+          {authMode === 'register' && (
+            <>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Your Name</label>
+                <input
+                  required
+                  placeholder="e.g. CA Rajesh Shah"
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
+                  className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">CA Firm Name</label>
+                <input
+                  required
+                  placeholder="e.g. Shah & Associates"
+                  value={regFirmName}
+                  onChange={(e) => setRegFirmName(e.target.value)}
+                  className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Mobile Number</label>
+                <input
+                  required
+                  placeholder="e.g. 9876543210"
+                  value={regPhone}
+                  onChange={(e) => setRegPhone(e.target.value)}
+                  className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm"
+                />
+              </div>
+            </>
+          )}
           <div>
             <label className="block text-xs text-slate-400 mb-1">CA Partner / Article Email</label>
-            <input value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@cafirm.in" className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
           </div>
           <div>
             <label className="block text-xs text-slate-300 mb-1">Password</label>
@@ -367,8 +458,10 @@ export default function App() {
             className="w-full min-h-[44px] py-2.5 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-60 font-semibold text-sm text-white transition-colors"
           >
             {signingIn
-              ? (serverWakeState === 'waking' ? `Waking server & signing in (${wakeSeconds}s)...` : 'Signing in...')
-              : 'Sign In to CAP OS'}
+              ? (serverWakeState === 'waking'
+                  ? `Waking server & ${authMode === 'login' ? 'signing in' : 'creating account'} (${wakeSeconds}s)...`
+                  : (authMode === 'login' ? 'Signing in...' : 'Creating beta account...'))
+              : (authMode === 'login' ? 'Sign In to CAP OS' : 'Create Free Beta Account')}
           </button>
           <div className="flex items-center justify-between text-xs pt-1">
             <button
