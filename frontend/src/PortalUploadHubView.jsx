@@ -51,9 +51,10 @@ export default function PortalUploadHubView({
 
   const doFetch = useCallback(
     async (url, options = {}) => {
-      if (authFetch) return authFetch(url, options);
+      const normalizedUrl = String(url || '').replace(/\/api\/api\//g, '/api/');
+      if (authFetch) return authFetch(normalizedUrl, options);
       const token = localStorage.getItem('capos_token');
-      return fetch(url, {
+      return fetch(normalizedUrl, {
         ...options,
         headers: {
           'Content-Type': 'application/json',
