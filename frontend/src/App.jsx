@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import './App.css';
+import { SAMPLE_BUSINESS, handleSampleSandboxFetch } from './sampleSandbox';
 
 const PracticeBillingView = lazy(() => import('./PracticeBillingView'));
 const PortalUploadHubView = lazy(() => import('./PortalUploadHubView'));
@@ -132,17 +133,8 @@ export default function App() {
   };
 
   const loadSampleMessyClient = () => {
-    const sampleBiz = {
-      id: 'sample-sharma-trading',
-      name: 'Sharma Trading Co. (Sample)',
-      gstin: '27AABCS1429B1Z5',
-      ingest_email_alias: 'sharma@ingest.capos.in',
-      monthly_invoices_count: 118,
-      retainer_plan_json: JSON.stringify({ included_voucher_limit: 100, overage_rate: 15, monthly_retainer_fee: 3500 }),
-      is_sample: true,
-    };
-    setBusinesses((prev) => (prev.some((b) => b.id === sampleBiz.id) ? prev : [sampleBiz, ...prev]));
-    setSelectedBusiness(sampleBiz);
+    setBusinesses((prev) => (prev.some((b) => b.id === SAMPLE_BUSINESS.id) ? prev : [SAMPLE_BUSINESS, ...prev]));
+    setSelectedBusiness(SAMPLE_BUSINESS);
     if (!token) {
       setUser({ name: 'CA Demo Desk', organization: 'Sample Practice (Sandbox)', role: 'partner_ca' });
       setToken('sample-sandbox-token');
@@ -161,6 +153,9 @@ export default function App() {
   };
 
   const authFetch = useCallback(async (pathOrUrl, options = {}) => {
+    if (token === 'sample-sandbox-token') {
+      return handleSampleSandboxFetch(pathOrUrl, options);
+    }
     const url = pathOrUrl.startsWith('http')
       ? pathOrUrl
       : `${API_BASE_URL}${pathOrUrl.startsWith('/api') ? pathOrUrl.slice(4) : pathOrUrl}`;
