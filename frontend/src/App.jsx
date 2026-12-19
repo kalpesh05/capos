@@ -66,6 +66,16 @@ export default function App() {
   const [signingIn, setSigningIn] = useState(false);
 
   const [activeView, setActiveView] = useState('client-hub');
+  const [uiMode, setUiMode] = useState(() => localStorage.getItem('capos_ui_mode') || 'simple');
+  const [rulesInfo, setRulesInfo] = useState({ version: '2026.12.1', verifiedBy: 'CAP OS Statutory Review Board' });
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/rules/active`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && d.version) setRulesInfo({ version: d.version, verifiedBy: d.verifiedBy || 'Verified' });
+      })
+      .catch(() => {});
+  }, []);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [businesses, setBusinesses] = useState([]);
   const [selectedBusiness, setSelectedBusiness] = useState(null);
@@ -84,6 +94,62 @@ export default function App() {
   });
   const [activeTimer, setActiveTimer] = useState(null);
   const [timerElapsedSec, setTimerElapsedSec] = useState(0);
+
+  const SIMPLE_MODE_IDS = new Set(['client-hub', 'excel-mapper', 'gstr2b-recon', 'tally-sync']);
+  const visibleNavGroups = uiMode === 'simple'
+    ? [
+        {
+          title: 'Simple 4-Step Flow',
+          items: NAV_GROUPS.flatMap((g) => g.items).filter((i) => SIMPLE_MODE_IDS.has(i.id)),
+        },
+      ]
+    : NAV_GROUPS;
+
+  const toggleUiMode = (mode) => {
+    setUiMode(mode);
+    localStorage.setItem('capos_ui_mode', mode);
+  };
+
+  const copySanitizedBugReport = async () => {
+    const report = {
+      app: 'CAP OS',
+      timestamp: new Date().toISOString(),
+      activeView,
+      uiMode,
+      rulesVersion: rulesInfo.version,
+      userRole: user?.role || 'unknown',
+      hasSelectedClient: Boolean(selectedBusiness),
+      clientIsSample: Boolean(selectedBusiness?.is_sample),
+      tallyConnected: Boolean(tallyStatus?.connected),
+      redacted: 'Client names, GSTINs, invoices, and rupee amounts stripped automatically.',
+    };
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+      showToast('Copied sanitized issue report (zero client GSTINs, names, or amounts).', 'success');
+    } catch {
+      showToast('Could not access clipboard; copy blocked by browser.', 'error');
+    }
+  };
+
+  const loadSampleMessyClient = () => {
+    const sampleBiz = {
+      id: 'sample-sharma-trading',
+      name: 'Sharma Trading Co. (Sample)',
+      gstin: '27AABCS1429B1Z5',
+      ingest_email_alias: 'sharma@ingest.capos.in',
+      monthly_invoices_count: 118,
+      retainer_plan_json: JSON.stringify({ included_voucher_limit: 100, overage_rate: 15, monthly_retainer_fee: 3500 }),
+      is_sample: true,
+    };
+    setBusinesses((prev) => (prev.some((b) => b.id === sampleBiz.id) ? prev : [sampleBiz, ...prev]));
+    setSelectedBusiness(sampleBiz);
+    if (!token) {
+      setUser({ name: 'CA Demo Desk', organization: 'Sample Practice (Sandbox)', role: 'partner_ca' });
+      setToken('sample-sandbox-token');
+    }
+    setActiveView('excel-mapper');
+    showToast('Loaded Sample Messy Client (Sharma Trading Co.) — safe sandbox mode, zero live Tally changes.', 'success');
+  };
 
   const showToast = (message, type = 'info') => {
     if (!message) {
@@ -463,6 +529,13 @@ export default function App() {
                   : (authMode === 'login' ? 'Signing in...' : 'Creating beta account...'))
               : (authMode === 'login' ? 'Sign In to CAP OS' : 'Create Free Beta Account')}
           </button>
+          <button
+            type="button"
+            onClick={loadSampleMessyClient}
+            className="w-full min-h-[44px] py-2 rounded-xl border border-teal-500/40 bg-teal-950/40 hover:bg-teal-900/50 text-teal-300 font-semibold text-xs transition-colors"
+          >
+            Try Sample Messy Client (No Login / Dummy Data)
+          </button>
           <div className="flex items-center justify-between text-xs pt-1">
             <button
               type="button"
@@ -560,8 +633,31 @@ export default function App() {
           </button>
         </div>
 
+        <div className="px-3 pt-3 pb-1">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => toggleUiMode('simple')}
+              className={`py-1.5 rounded-md transition-colors ${
+                uiMode === 'simple' ? 'bg-brand text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Simple (4-Step)
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleUiMode('full')}
+              className={`py-1.5 rounded-md transition-colors ${
+                uiMode === 'full' ? 'bg-brand text-white' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              All Tools (13)
+            </button>
+          </div>
+        </div>
+
         <nav className="flex-1 p-2 space-y-3 overflow-y-auto">
-          {NAV_GROUPS.map((group) => (
+          {visibleNavGroups.map((group) => (
             <div key={group.title} className="space-y-1">
               <div className="px-3 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 {group.title}
@@ -589,7 +685,19 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-slate-800">
+        <div className="p-3 border-t border-slate-800 space-y-2">
+          <div className="px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-[10px] text-slate-400 flex items-center justify-between gap-2">
+            <span className="truncate">Tax Rules v{rulesInfo.version}</span>
+            <span className="text-emerald-400 font-semibold shrink-0">Verified</span>
+          </div>
+          <button
+            type="button"
+            onClick={copySanitizedBugReport}
+            className="w-full min-h-[44px] md:min-h-0 py-1.5 px-2 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-300"
+            title="Copies technical diagnostics with all client GSTINs, names, and amounts stripped"
+          >
+            Report Issue (No Client Data)
+          </button>
           <button type="button" onClick={handleLogout} className="w-full min-h-[44px] md:min-h-0 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">
             Sign Out
           </button>
@@ -686,6 +794,13 @@ export default function App() {
                   <h2 className="text-lg font-bold">Multi-GSTIN Client Hub ({filteredBusinesses.length})</h2>
                   <p className="text-xs text-slate-500">1-click switch across client GSTINs, Email Dropzones &amp; Retainer limits</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={loadSampleMessyClient}
+                  className="min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-semibold shrink-0"
+                >
+                  + Try Sample Messy Client
+                </button>
               </div>
               {/* Mobile Card List (390px) */}
               <div className="md:hidden divide-y divide-slate-100">

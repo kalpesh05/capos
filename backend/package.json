@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "start:offline": "node server.js --offline",
     "dev": "node --watch server.js",
     "test": "NODE_ENV=test node test.js",
     "test:ocr": "node test-ocr.js",

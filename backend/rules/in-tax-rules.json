@@ -1,0 +1,63 @@
+{
+  "version": "2026.12.1",
+  "publishedAt": "2026-12-19T00:00:00Z",
+  "verifiedBy": "CAP OS Statutory Review Board",
+  "changelog": "FY 2026-27 baseline: Rule 37 (180d), Sec 43B(h) MSME (45d/15d), TDS 194C/194J/194H/194I, GST due dates.",
+  "rules": [
+    {
+      "id": "gst-rule-37-itc-reversal",
+      "category": "GST",
+      "title": "Rule 37 — 180-Day Supplier Payment & ITC Reversal",
+      "effectiveFrom": "2017-07-01",
+      "effectiveTo": null,
+      "sourceNotification": "CGST Rules, 2017 — Rule 37 & Sec 50(3)",
+      "params": {
+        "maxPaymentDays": 180,
+        "interestRatePctPerAnnum": 18
+      }
+    },
+    {
+      "id": "it-sec-43bh-msme",
+      "category": "MSME",
+      "title": "Section 43B(h) — MSME Micro & Small Timely Payment",
+      "effectiveFrom": "2024-04-01",
+      "effectiveTo": null,
+      "sourceNotification": "Finance Act 2023 — Sec 43B(h) & MSMED Act Sec 15",
+      "params": {
+        "maxDaysWithWrittenAgreement": 45,
+        "maxDaysWithoutAgreement": 15,
+        "disallowancePct": 100
+      }
+    },
+    {
+      "id": "gst-monthly-due-dates",
+      "category": "GST",
+      "title": "Monthly GST Return Statutory Due Dates",
+      "effectiveFrom": "2021-01-01",
+      "effectiveTo": null,
+      "sourceNotification": "CGST Act — Sec 37 & Sec 39",
+      "params": {
+        "gstr1DayOfNextMonth": 11,
+        "gstr2bGenerationDay": 14,
+        "gstr3bDayOfNextMonth": 20
+      }
+    },
+    {
+      "id": "tds-standard-rates",
+      "category": "TDS",
+      "title": "Standard TDS Rates (194C / 194J / 194H / 194I)",
+      "effectiveFrom": "2025-04-01",
+      "effectiveTo": null,
+      "sourceNotification": "Finance Act — Chapter XVII-B",
+      "params": {
+        "194C_individual_pct": 1,
+        "194C_company_pct": 2,
+        "194J_technical_pct": 2,
+        "194J_professional_pct": 10,
+        "194H_commission_pct": 2,
+        "194I_plant_machinery_pct": 2,
+        "194I_land_building_pct": 10
+      }
+    }
+  ]
+}

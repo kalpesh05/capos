@@ -64,12 +64,21 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
     });
   };
 
+  const isExactImsMatch = (item) => {
+    if (!item || item.recon_status !== 'MATCHED') return false;
+    const amtDiff = Math.abs(Number(item.amount_diff ?? item.diff_amount ?? 0));
+    const dateDiff = Math.abs(Number(item.date_diff_days ?? 0));
+    return !item.is_fuzzy && item.match_type !== 'FUZZY' && amtDiff === 0 && dateDiff === 0;
+  };
+
+  const exactMatchedIds = useMemo(
+    () => (imsData?.items || []).filter(isExactImsMatch).map((i) => i.id),
+    [imsData]
+  );
+
   const selectAllMatched = () => {
-    const matchedIds = (imsData?.items || [])
-      .filter((i) => i.recon_status === 'MATCHED')
-      .map((i) => i.id);
-    setSelectedIds(new Set(matchedIds));
-    showToast?.(`Selected ${matchedIds.length} matched IMS record(s)`, 'info');
+    setSelectedIds(new Set(exactMatchedIds));
+    showToast?.(`Selected ${exactMatchedIds.length} 100% exact match(es); fuzzy rows kept for manual review`, 'info');
   };
 
   const runImsBulkAction = async (action, overrideIds = null) => {
@@ -464,13 +473,12 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => {
-                const matchedIds = (imsData?.items || []).filter((i) => i.recon_status === 'MATCHED').map((i) => i.id);
-                runImsBulkAction('ACCEPTED', matchedIds);
-              }}
-              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+              disabled={exactMatchedIds.length === 0}
+              onClick={() => runImsBulkAction('ACCEPTED', exactMatchedIds)}
+              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-700 disabled:text-slate-300 text-white font-bold"
+              title="Only 100% exact ₹0-variance matches are bulk accepted; fuzzy rows require manual check"
             >
-              Accept All Matched ({imsData?.summary?.matched_count || 0})
+              Accept All Exact 100% ({exactMatchedIds.length})
             </button>
             <button
               type="button"
@@ -549,11 +557,12 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
                 <div className="text-xs font-mono text-slate-500">{item.vendor_gstin || item.supplier_gstin}</div>
                 <div className="flex items-center gap-2 pt-1">
                   <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                    item.recon_status === 'MATCHED' ? 'bg-emerald-100 text-emerald-800' :
+                    isExactImsMatch(item) ? 'bg-emerald-100 text-emerald-800' :
+                    item.recon_status === 'MATCHED' ? 'bg-amber-100 text-amber-900' :
                     item.recon_status === 'AMOUNT_MISMATCH' ? 'bg-rose-100 text-rose-800' :
                     'bg-blue-100 text-blue-800'
                   }`}>
-                    {item.recon_status}
+                    {isExactImsMatch(item) ? '100% EXACT' : item.recon_status === 'MATCHED' ? 'FUZZY (CHECK)' : item.recon_status}
                   </span>
                   <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                     item.ims_action === 'ACCEPTED' ? 'bg-emerald-100 text-emerald-800' :
@@ -613,11 +622,12 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
                     </td>
                     <td className="px-3 py-2.5 text-center">
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        item.recon_status === 'MATCHED' ? 'bg-emerald-100 text-emerald-800' :
+                        isExactImsMatch(item) ? 'bg-emerald-100 text-emerald-800' :
+                        item.recon_status === 'MATCHED' ? 'bg-amber-100 text-amber-900' :
                         item.recon_status === 'AMOUNT_MISMATCH' ? 'bg-rose-100 text-rose-800' :
                         'bg-blue-100 text-blue-800'
                       }`}>
-                        {item.recon_status}
+                        {isExactImsMatch(item) ? '100% EXACT' : item.recon_status === 'MATCHED' ? 'FUZZY (CHECK)' : item.recon_status}
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-center">
@@ -635,6 +645,24 @@ export default function Gstr2bImsView({ selectedBusiness, authFetch, showToast }
             </tbody>
           </table>
         </div>
+        {filteredItems[focusedIdx] && (
+          <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="font-semibold text-slate-700">
+              Side-by-Side Proof: <span className="font-mono text-slate-900">{filteredItems[focusedIdx].invoice_number}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 font-mono">
+              <span>
+                2B Portal: <strong>₹{Number(filteredItems[focusedIdx].total_amount || filteredItems[focusedIdx].invoice_value || 0).toLocaleString('en-IN')}</strong> ({filteredItems[focusedIdx].invoice_date || '—'})
+              </span>
+              <span>
+                Books: <strong>₹{Number(filteredItems[focusedIdx].book_amount ?? filteredItems[focusedIdx].total_amount ?? filteredItems[focusedIdx].invoice_value ?? 0).toLocaleString('en-IN')}</strong> ({filteredItems[focusedIdx].book_date || filteredItems[focusedIdx].invoice_date || '—'})
+              </span>
+              <span className={isExactImsMatch(filteredItems[focusedIdx]) ? 'text-emerald-700 font-bold' : 'text-amber-700 font-bold'}>
+                Diff: ₹{Math.abs(Number(filteredItems[focusedIdx].amount_diff ?? filteredItems[focusedIdx].diff_amount ?? 0)).toLocaleString('en-IN')}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 1-Click Batch Vendor Nudge Modal (WhatsApp + Email) */}

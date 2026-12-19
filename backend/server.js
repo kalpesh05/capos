@@ -115,11 +115,12 @@ app.get('/terms-of-service', (req, res) => {
 // System Health Endpoint for Render / Netlify Ping
 app.get('/api/health', (req, res) => {
   res.json({
-    status: dbPool && !dbConnectionError ? 'ok' : 'degraded',
+    status: isLocalOfflineMode || (dbPool && !dbConnectionError) ? 'ok' : 'degraded',
     service: 'cap-os-backend',
-    dbMode: dbPool && !dbConnectionError ? 'live' : 'disconnected',
-    isDbMockMode: false,
-    dbError: dbConnectionError || null,
+    dbMode: isLocalOfflineMode ? 'local-offline' : (dbPool && !dbConnectionError ? 'live' : 'disconnected'),
+    localOffline: isLocalOfflineMode,
+    isDbMockMode,
+    dbError: isLocalOfflineMode ? null : (dbConnectionError || null),
     uptime: Math.round(process.uptime()),
     timestamp: new Date().toISOString()
   });
@@ -146,9 +147,33 @@ app.get('/api/health/readiness', (req, res) => {
   });
 });
 
+// Versioned Statutory Tax Rules Pack (Date-Effective + Human-Verified Updates)
+const { getActiveTaxRules, checkForVerifiedRulesUpdate } = require('./services/taxRulesEngine');
+
+app.get('/api/rules/active', (req, res) => {
+  try {
+    const asOf = req.query.as_of || new Date().toISOString().slice(0, 10);
+    return res.json({ success: true, ...getActiveTaxRules(asOf) });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/rules/check-updates', authenticateToken, async (req, res) => {
+  const result = await checkForVerifiedRulesUpdate();
+  return res.json(result);
+});
+
 // Fail fast with 503 if live database is unavailable (never serve silent mock data in production)
 app.use('/api', (req, res, next) => {
-  if (req.path === '/health' || req.path === '/health/readiness') return next();
+  if (req.path === '/health' || req.path === '/health/readiness' || req.path === '/rules/active') return next();
+  if (isLocalOfflineMode) {
+    isDbMockMode = true;
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+      res.on('finish', () => scheduleLocalOfflineSave());
+    }
+    return next();
+  }
   if (process.env.ALLOW_MOCK_DB === 'true' && process.env.NODE_ENV !== 'production') {
     isDbMockMode = true;
     return next();
@@ -642,9 +667,62 @@ const mockDb = {
 let dbPool = null;
 let isDbMockMode = false;
 let dbConnectionError = null;
+const isLocalOfflineMode = process.env.LOCAL_OFFLINE === 'true' || process.argv.includes('--offline');
+const localDataDir = process.env.CAPOS_DATA_DIR || path.join(__dirname, 'data');
+const localDbFilePath = path.join(localDataDir, 'capos-local-db.json');
+let localSaveTimer = null;
+
+function loadLocalOfflineDb() {
+  try {
+    if (!fs.existsSync(localDbFilePath)) return;
+    const raw = fs.readFileSync(localDbFilePath, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      for (const key of Object.keys(parsed)) {
+        if (Object.prototype.hasOwnProperty.call(mockDb, key) && Array.isArray(mockDb[key]) && Array.isArray(parsed[key])) {
+          mockDb[key] = parsed[key];
+        } else if (Object.prototype.hasOwnProperty.call(mockDb, key) && typeof mockDb[key] === 'object' && !Array.isArray(mockDb[key]) && parsed[key]) {
+          mockDb[key] = parsed[key];
+        }
+      }
+      console.log(`💾 Loaded local offline database from ${localDbFilePath}`);
+    }
+  } catch (err) {
+    console.error('[Local Offline DB Load Error]', err.message);
+  }
+}
+
+function saveLocalOfflineDb() {
+  if (!isLocalOfflineMode) return;
+  try {
+    fs.mkdirSync(localDataDir, { recursive: true });
+    const tmpPath = `${localDbFilePath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(mockDb, null, 2), 'utf8');
+    fs.renameSync(tmpPath, localDbFilePath);
+  } catch (err) {
+    console.error('[Local Offline DB Save Error]', err.message);
+  }
+}
+
+function scheduleLocalOfflineSave() {
+  if (!isLocalOfflineMode) return;
+  if (localSaveTimer) clearTimeout(localSaveTimer);
+  localSaveTimer = setTimeout(() => {
+    localSaveTimer = null;
+    saveLocalOfflineDb();
+  }, 250);
+}
 
 // --- DATABASE INITIALIZATION & MIGRATIONS ---
 async function initializeDatabase() {
+  if (isLocalOfflineMode) {
+    isDbMockMode = true;
+    dbConnectionError = null;
+    loadLocalOfflineDb();
+    saveLocalOfflineDb();
+    console.log(`💾 CAP OS running in Local-First Offline Mode (data stored at ${localDbFilePath})`);
+    return;
+  }
   const isTiDB = (process.env.DB_HOST || '').includes('tidbcloud.com');
   const targetDbName = process.env.DB_NAME || (isTiDB ? 'test' : 'cap_os');
 
@@ -6861,15 +6939,25 @@ app.post('/api/invoices/maker-checker/transition', authenticateToken, async (req
     invoice_ids = [],
     target_status,
     reason = '',
-    flag_sec_17_5 = false
+    flag_sec_17_5 = false,
+    expense_classification = null,
+    expense_ledger_name = ''
   } = req.body || {};
 
   const ALLOWED_STATES = ['ARTICLE_DRAFT', 'SENIOR_REVIEWED', 'PARTNER_APPROVED_LOCKED', 'REJECTED_RETURNED'];
+  const ALLOWED_CLASSIFICATIONS = ['OPEX', 'CAPEX', 'BLOCKED_17_5'];
+  const normalizedClass = expense_classification && ALLOWED_CLASSIFICATIONS.includes(expense_classification)
+    ? expense_classification
+    : null;
+  const resolvedLedger = expense_ledger_name
+    ? String(expense_ledger_name).trim()
+    : (normalizedClass === 'CAPEX' ? 'Fixed Assets (Capex)' : normalizedClass === 'OPEX' ? 'Operating Expenses (Opex)' : '');
+
   const ids = Array.isArray(invoice_ids) ? invoice_ids.map(Number).filter(Boolean) : [];
   if (ids.length === 0) {
     return res.status(400).json({ success: false, error: 'invoice_ids array is required' });
   }
-  if (!flag_sec_17_5 && !ALLOWED_STATES.includes(target_status)) {
+  if (!flag_sec_17_5 && !normalizedClass && !ALLOWED_STATES.includes(target_status)) {
     return res.status(400).json({ success: false, error: `Invalid target_status. Must be one of: ${ALLOWED_STATES.join(', ')}` });
   }
 
@@ -6895,9 +6983,20 @@ app.post('/api/invoices/maker-checker/transition', authenticateToken, async (req
         const biz = (mockDb.businesses || []).find(b => Number(b.id) === Number(inv.business_id));
         if (biz && !(await canAccessBusiness(req, biz))) continue;
 
-        if (flag_sec_17_5) {
+        if (flag_sec_17_5 || normalizedClass === 'BLOCKED_17_5') {
           inv.is_itc_eligible = false;
           inv.ineligibility_reason = reason || 'Flagged Blocked Credit u/s 17(5) (Bulk Keyboard Action)';
+          inv.maker_checker_updated_by = actorName;
+          inv.maker_checker_updated_at = nowIso;
+        }
+        if (normalizedClass) {
+          inv.expense_classification = normalizedClass;
+          if (resolvedLedger) inv.expense_ledger_name = resolvedLedger;
+          if (normalizedClass !== 'BLOCKED_17_5') {
+            inv.is_itc_eligible = true;
+            inv.ineligibility_reason = null;
+          }
+          inv.maker_checker_reason = `[${normalizedClass}] ${resolvedLedger || 'Classified'}`;
           inv.maker_checker_updated_by = actorName;
           inv.maker_checker_updated_at = nowIso;
         }
@@ -6935,6 +7034,8 @@ app.post('/api/invoices/maker-checker/transition', authenticateToken, async (req
         updated_count: updatedCount,
         target_status: target_status || null,
         flag_sec_17_5: Boolean(flag_sec_17_5),
+        expense_classification: normalizedClass,
+        expense_ledger_name: resolvedLedger || null,
         invoices: updatedInvoices
       });
     }
@@ -6955,10 +7056,17 @@ app.post('/api/invoices/maker-checker/transition', authenticateToken, async (req
     }
 
     const accPlaceholders = accessibleIds.map(() => '?').join(',');
-    if (flag_sec_17_5) {
+    if (flag_sec_17_5 || normalizedClass === 'BLOCKED_17_5') {
       await dbPool.query(
         `UPDATE invoices SET is_itc_eligible = 0, ineligibility_reason = ?, maker_checker_updated_by = ?, maker_checker_updated_at = NOW() WHERE id IN (${accPlaceholders})`,
         [reason || 'Flagged Blocked Credit u/s 17(5) (Bulk Keyboard Action)', actorName, ...accessibleIds]
+      );
+    }
+    if (normalizedClass) {
+      const classNote = `[${normalizedClass}] ${resolvedLedger || 'Classified'}`;
+      await dbPool.query(
+        `UPDATE invoices SET maker_checker_reason = ?, maker_checker_updated_by = ?, maker_checker_updated_at = NOW() WHERE id IN (${accPlaceholders})`,
+        [classNote, actorName, ...accessibleIds]
       );
     }
     if (target_status && ALLOWED_STATES.includes(target_status)) {
@@ -10903,10 +11011,20 @@ app.post('/webhooks/whatsapp', async (req, res) => {
 const { setupBankStatementRoutes } = require('./bankStatements');
 setupBankStatementRoutes(app, authenticateToken);
 
+// Serve built frontend directly in Local-First Offline Mode (single-URL experience at http://localhost:5001)
+const frontendDistDir = path.join(__dirname, '..', 'frontend', 'dist');
+if (isLocalOfflineMode && fs.existsSync(path.join(frontendDistDir, 'index.html'))) {
+  app.use(express.static(frontendDistDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(frontendDistDir, 'index.html'));
+  });
+}
+
 // App Listening start
 if (process.env.NODE_ENV !== 'test') {
   app.listen(PORT, () => {
-    console.log(`🚀 CAP OS Backend listening on http://localhost:${PORT}`);
+    console.log(`🚀 CAP OS Backend listening on http://localhost:${PORT}${isLocalOfflineMode ? ' (LOCAL OFFLINE MODE)' : ''}`);
   });
 }
 

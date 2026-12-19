@@ -31,6 +31,9 @@ yarn-error.log*
 ehthumbs.db
 Thumbs.db
 
+# Local Offline Data (never commit client financial data)
+backend/data/
+
 # Local Agent Skills (never commit)
 .agents/
 skills-lock.json

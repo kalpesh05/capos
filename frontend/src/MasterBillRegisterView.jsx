@@ -163,7 +163,7 @@ export default function MasterBillRegisterView({
     showToast?.(`Selected ${eligible.length} eligible/matched invoice(s)`, 'info');
   };
 
-  const handleMakerCheckerBulk = async (targetStatus, flagSec175 = false) => {
+  const handleMakerCheckerBulk = async (targetStatus, flagSec175 = false, expenseClassification = null) => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) {
       showToast?.('Select at least one invoice (Space/X or M to Select All Eligible)', 'error');
@@ -189,7 +189,8 @@ export default function MasterBillRegisterView({
         body: JSON.stringify({
           invoice_ids: ids,
           target_status: targetStatus,
-          flag_sec_17_5: flagSec175
+          flag_sec_17_5: flagSec175,
+          expense_classification: expenseClassification
         })
       });
       const data = await res.json();
@@ -204,6 +205,11 @@ export default function MasterBillRegisterView({
           return {
             ...inv,
             ...(flagSec175 ? { is_itc_eligible: false, ineligibility_reason: 'Flagged Blocked Credit u/s 17(5)' } : {}),
+            ...(expenseClassification ? {
+              expense_classification: expenseClassification,
+              expense_ledger_name: data.expense_ledger_name || (expenseClassification === 'CAPEX' ? 'Fixed Assets (Capex)' : 'Operating Expenses (Opex)'),
+              maker_checker_reason: `[${expenseClassification}] ${data.expense_ledger_name || 'Classified'}`
+            } : {}),
             ...(targetStatus ? { maker_checker_status: targetStatus } : {}),
             ...(targetStatus === 'PARTNER_APPROVED_LOCKED' ? { extraction_status: 'confirmed' } : {})
           };
@@ -213,7 +219,9 @@ export default function MasterBillRegisterView({
       showToast?.(
         flagSec175
           ? `Flagged ${data.updated_count} invoice(s) as Sec 17(5) Blocked`
-          : `Updated ${data.updated_count} invoice(s) to ${targetStatus}`,
+          : expenseClassification
+            ? `Classified ${data.updated_count} invoice(s) as ${expenseClassification} for Tally`
+            : `Updated ${data.updated_count} invoice(s) to ${targetStatus}`,
         'success'
       );
     } catch (err) {
@@ -934,6 +942,22 @@ export default function MasterBillRegisterView({
               <button
                 type="button"
                 disabled={bulkBusy || selectedIds.size === 0}
+                onClick={() => handleMakerCheckerBulk(null, false, 'OPEX')}
+                className="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 text-white font-semibold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
+              >
+                Mark Opex
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy || selectedIds.size === 0}
+                onClick={() => handleMakerCheckerBulk(null, false, 'CAPEX')}
+                className="px-2.5 py-1 rounded-lg bg-violet-700 hover:bg-violet-600 text-white font-semibold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
+              >
+                Mark Capex
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy || selectedIds.size === 0}
                 onClick={() => handleMakerCheckerBulk(null, true)}
                 className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold disabled:bg-slate-700 disabled:text-slate-300 disabled:cursor-not-allowed"
               >
@@ -1045,7 +1069,18 @@ export default function MasterBillRegisterView({
                                 {inv.source_type === 'whatsapp' ? 'WhatsApp' : 'Web'}
                               </span>
                             </div>
-                            <span className="text-[11px] text-slate-400">{inv.invoice_date || 'Today'}</span>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[11px] text-slate-400">{inv.invoice_date || 'Today'}</span>
+                              {(inv.expense_classification || (inv.maker_checker_reason && inv.maker_checker_reason.startsWith('[OPEX]')) || (inv.maker_checker_reason && inv.maker_checker_reason.startsWith('[CAPEX]'))) && (
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                  (inv.expense_classification === 'CAPEX' || inv.maker_checker_reason?.startsWith('[CAPEX]'))
+                                    ? 'bg-violet-100 text-violet-800'
+                                    : 'bg-sky-100 text-sky-800'
+                                }`}>
+                                  {inv.expense_classification || (inv.maker_checker_reason?.startsWith('[CAPEX]') ? 'CAPEX' : 'OPEX')}
+                                </span>
+                              )}
+                            </div>
                           </td>
 
                           {/* Vendor Name & GSTIN */}

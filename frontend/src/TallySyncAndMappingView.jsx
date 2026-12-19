@@ -186,23 +186,28 @@ export default function TallySyncAndMappingView({
         </div>
 
         {selectedBusiness && (
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              disabled={pushing}
-              onClick={() => handlePushOrExport('push', false)}
-              className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50 shrink-0"
-            >
-              Push Approved Vouchers to Port 9000
-            </button>
-            <button
-              type="button"
-              disabled={pushing}
-              onClick={() => handlePushOrExport('export', false)}
-              className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
-            >
-              Download Multi-Voucher Tally XML ({selectedBusiness.name})
-            </button>
+          <div className="space-y-2 pt-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={pushing}
+                onClick={() => handlePushOrExport('export', false)}
+                className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-brand hover:bg-brand-hover text-white text-xs font-bold disabled:opacity-50 shrink-0"
+              >
+                Preview &amp; Download Tally XML ({selectedBusiness.name})
+              </button>
+              <button
+                type="button"
+                disabled={pushing}
+                onClick={() => handlePushOrExport('push', false)}
+                className="min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50 shrink-0"
+              >
+                Push Approved Vouchers to Port 9000
+              </button>
+            </div>
+            <div className="text-[11px] text-slate-500">
+              Safe default: Download and inspect Tally XML first—nothing touches your live TallyPrime until you push or import.
+            </div>
           </div>
         )}
 
